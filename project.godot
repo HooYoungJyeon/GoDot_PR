@@ -1,0 +1,28 @@
+; Godot 프로젝트 설정 파일입니다. (Spring의 application.properties 같은 역할)
+; 에디터의 Project > Project Settings 에서 바꾸면 이 파일이 자동으로 수정됩니다.
+
+config_version=5
+
+[application]
+
+config/name="GoDot_PR"
+config/description="SD 도트 캐릭터 기반 스토리 RPG 프로젝트"
+run/main_scene="res://scenes/customizer/customizer.tscn"
+config/features=PackedStringArray("4.5", "GL Compatibility")
+
+[autoload]
+
+GameState="*res://scripts/autoload/game_state.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+
+[rendering]
+
+textures/canvas_textures/default_texture_filter=0
+2d/snap/snap_2d_transforms_to_pixel=true
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
