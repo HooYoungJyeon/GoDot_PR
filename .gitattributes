@@ -1,0 +1,3 @@
+# 줄바꿈을 LF로 통일 (Godot 권장)
+* text=auto eol=lf
+*.png binary

@@ -1,0 +1,11 @@
+# Godot 4가 자동 생성하는 캐시/임포트 폴더 (커밋하지 않음)
+.godot/
+/android/
+
+# 내보내기(export) 결과물
+/build/
+*.pck
+*.zip
+
+# macOS
+.DS_Store
