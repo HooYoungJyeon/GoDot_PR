@@ -21,6 +21,9 @@ Spring에 익숙하다면 Godot에서 가장 크게 다른 점은 이거예요.
 | `_ready()` | @PostConstruct | 자식들이 다 준비된 뒤에 불려요 |
 | `_process(delta)` | (없음) | 매 프레임(초당 60번쯤) 불리는 게임 루프 |
 | `project.godot` | application.properties | 에디터 Project Settings와 같은 내용이에요 |
+| Skeleton2D / Bone2D | (없음) Composite 패턴의 트리 | 부모 뼈가 움직이면 자식 뼈와 붙은 그림이 같이 움직여요 |
+| AnimationPlayer | 시간축 위의 "속성 변경 스케줄" | 0.2초에 이 값, 0.4초에 저 값처럼 키를 찍어요 |
+| Tween | 코드로 만드는 일회성 애니메이션 | `create_tween()` 한 줄로 값을 부드럽게 바꿔요 |
 
 ---
 
@@ -32,11 +35,16 @@ Spring에 익숙하다면 Godot에서 가장 크게 다른 점은 이거예요.
 이 프로젝트의 캐릭터 씬은 이렇게 생겼어요.
 
 ```
-PaperDollCharacter (Node2D)   ← paper_doll_character.gd 가 붙어 있음
-└ Layers (Node2D)
-  ├ hair_back (Sprite2D)
-  ├ body (Sprite2D)
-  ├ ... 
+PaperDollCharacter (Node2D)    ← paper_doll_character.gd 가 붙어 있음
+├ Skeleton2D
+│ └ Hip (Bone2D)
+│   ├ Torso (Bone2D)
+│   │ ├ body_torso (Sprite2D)
+│   │ ├ Head (Bone2D)
+│   │ │ ├ body_head (Sprite2D)
+│   │ │ └ ...
+│   └ ...
+└ AnimationPlayer
 ```
 
 Spring에서 여러 빈을 조합해 하나의 기능을 만드는 것처럼, 작은 노드를 조합해 "캐릭터"라는 씬을 만들어요.
@@ -126,7 +134,7 @@ GameState.save_player_appearance(appearance)
 @onready var _character: PaperDollCharacter = %Character
 ```
 
-- `$Layers/body`: 경로로 자식 노드 찾기
+- `$AnimationPlayer`, `$Skeleton2D/Hip`: 경로로 자식 노드 찾기
 - `%Character`: 씬에서 "Access as Unique Name"을 켠 노드는 경로가 바뀌어도 이름으로 찾을 수 있어요
 - `@onready`: `_ready()` 직전에 값을 채워요. 그 전에는 자식 노드가 아직 없을 수 있거든요.
 
@@ -135,7 +143,7 @@ GameState.save_player_appearance(appearance)
 ## 7. `_process`: Spring에는 없는 게임 루프
 
 웹 서버는 요청이 올 때만 일하지만, 게임은 초당 60번쯤 화면을 다시 그려요. `_process(delta)`가 매 프레임 불리고, `delta`는 지난 프레임 이후 흐른 초예요.
-캐릭터 숨쉬기 애니메이션은 이 안에서 시간을 재서 프레임을 넘겨요.
+이 프로젝트에서는 머리카락 흔들림(`SpringBone2D`)이 매 물리 프레임(`_physics_process`)마다 용수철 계산을 해요. 정해진 동작은 AnimationPlayer에 맡기고, 상황에 따라 계속 변하는 계산만 여기서 하는 게 좋아요.
 
 - 공식 문서: [Idle and Physics Processing](https://docs.godotengine.org/en/stable/tutorials/scripting/idle_and_physics_processing.html)
 
@@ -145,6 +153,37 @@ GameState.save_player_appearance(appearance)
 - `user://` = 사용자 데이터 폴더. 저장 파일은 여기에. Mac에서는 `~/Library/Application Support/Godot/app_userdata/GoDot_PR/`
 
 - 공식 문서: [File paths in Godot projects](https://docs.godotengine.org/en/stable/tutorials/io/data_paths.html)
+
+## 9. Skeleton2D와 Bone2D: 뼈대
+
+캐릭터를 부위별 그림으로 나누고, 그림을 **뼈(Bone2D)의 자식**으로 붙여요. 뼈는 트리 구조라서 골반(Hip)을 움직이면 몸통, 머리, 팔이 다 따라와요.
+Java로 치면 Composite 패턴의 트리에서 부모 좌표가 바뀌면 자식 좌표가 자동으로 같이 바뀌는 것과 같아요.
+
+이 프로젝트에서는 `paper_doll_character.tscn`이 뼈대를 갖고 있고, 머리나 옷 그림은 뼈에 붙은 Sprite2D의 `texture`만 바꿔 끼워요.
+그래서 **애니메이션은 뼈에만 만들고, 모든 파츠 조합이 같은 애니메이션을 공유**해요. 인터페이스(뼈) 하나에 구현(그림)을 바꿔 끼우는 것과 비슷한 발상이에요.
+
+- 공식 문서: [2D skeletons](https://docs.godotengine.org/en/stable/tutorials/animation/2d_skeletons.html), [Cutout animation](https://docs.godotengine.org/en/stable/tutorials/animation/cutout_animation.html)
+
+## 10. AnimationPlayer와 Tween: 움직임 만들기
+
+**AnimationPlayer**는 "몇 초에 어떤 노드의 어떤 속성을 어떤 값으로" 라는 키들의 묶음이에요. 스케줄러에 시간별 작업을 등록해 두는 것과 비슷해요.
+에디터 아래쪽 Animation 패널에서 키를 찍고, 키 사이의 곡선(Easing)으로 부드러움을 조절해요.
+
+```gdscript
+$AnimationPlayer.play("walk")
+```
+
+**Tween**은 코드로 즉석에서 만드는 짧은 애니메이션이에요. 피격 번쩍임이 그 예예요.
+
+```gdscript
+modulate = Color(3, 3, 3)                       # 하얗게 번쩍
+var tween := create_tween()
+tween.tween_property(self, "modulate", Color.WHITE, 0.25)  # 0.25초 동안 원래대로
+```
+
+미리 정해진 반복 동작(대기, 걷기)은 AnimationPlayer, 상황에 따라 그때그때 생기는 효과는 Tween으로 나누면 깔끔해요.
+
+- 공식 문서: [Introduction to the animation features](https://docs.godotengine.org/en/stable/tutorials/animation/introduction.html), [Tween](https://docs.godotengine.org/en/stable/classes/class_tween.html)
 
 ---
 

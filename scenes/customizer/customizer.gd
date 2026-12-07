@@ -46,6 +46,10 @@ func _ready() -> void:
 	%RandomButton.pressed.connect(_on_random_pressed)
 	%LoadButton.pressed.connect(_on_load_pressed)
 	%SaveButton.pressed.connect(_on_save_pressed)
+	# 애니메이션 확인용 버튼: 같은 뼈 애니메이션이 어떤 파츠 조합에도 그대로 쓰입니다.
+	%IdleButton.pressed.connect(func() -> void: _character.play("idle"))
+	%WalkButton.pressed.connect(func() -> void: _character.play("walk"))
+	%FlashButton.pressed.connect(func() -> void: _character.flash())
 	_name_edit.text_changed.connect(func(text: String) -> void: _appearance.display_name = text)
 	_hair_color.color_changed.connect(func(color: Color) -> void: _appearance.hair_color = color)
 	_skin_color.color_changed.connect(func(color: Color) -> void: _appearance.skin_color = color)
@@ -108,7 +112,7 @@ func _update_value_labels() -> void:
 	for layer in PartCatalog.LAYERS:
 		var index: int = _appearance.get(layer)
 		var label: Label = _value_labels[layer]
-		if PartCatalog.get_texture(layer, index) == null:
+		if PartCatalog.variant_name(layer, index).is_empty():
 			label.text = "없음"
 		else:
 			label.text = "%d / %d" % [index + 1, PartCatalog.count(layer)]

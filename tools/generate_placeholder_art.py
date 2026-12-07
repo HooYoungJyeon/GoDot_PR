@@ -1,21 +1,21 @@
-"""임시(placeholder) SD 도트 파츠 생성기 v2.
+"""임시(placeholder) SD 도트 파츠 생성기 v3 (컷아웃/뼈대 애니메이션용).
 
 진짜 그림이 준비되기 전까지 캐릭터 조합 시스템을 테스트하려고 만든 스크립트입니다.
-"픽셀아트답게" 보이도록 다음 규칙을 따릅니다.
-  - 모든 면은 5단계 명암(외곽선 / 깊은 그림자 / 그림자 / 기본 / 하이라이트)
-  - 빛은 왼쪽 위에서 온다고 가정 → 오른쪽 아래 가장자리가 그림자
+캐릭터를 부위(슬롯)별 그림으로 나눠 그리고, Godot의 Skeleton2D 뼈에 붙여 움직입니다.
+그래서 프레임마다 그릴 필요가 없고, 파츠를 바꿔도 같은 애니메이션을 그대로 씁니다.
+
+슬롯별 캔버스 크기와 기준점(pivot, 뼈에 붙는 점) — docs/03_art_direction.md 와 같아야 합니다.
+  head  44x44, pivot (22, 28)  목
+  torso 24x26, pivot (12, 14)  골반
+  arm    8x12, pivot ( 4,  1)  어깨   (오른팔은 Godot에서 좌우 반전해서 재사용)
+  leg    8x12, pivot ( 4,  0)  고관절 (오른다리도 반전해서 재사용)
+
+픽셀아트 규칙
+  - 모든 면은 5단계 명암(외곽선 / 깊은 그림자 / 그림자 / 기본 / 하이라이트), 빛은 왼쪽 위
   - 외곽선은 순수 검정이 아니라 그 재질의 가장 어두운 색
-  - 눈, 앞머리 같은 중요한 부분은 손으로 찍은 도트(문자 격자)를 사용
+  - 머리카락과 피부는 "회색 단계"로 그리고, Godot의 ramp_tint 셰이더가 색을 입힘
 
-규격 (모든 파츠 공통)
-  - 한 프레임: 48x48 픽셀, 시트는 가로 4프레임 (192x48)
-  - 프레임 0,1은 기본 자세, 2,3은 상체가 1px 내려간 자세(숨쉬기)
-
-머리카락과 피부는 "회색 단계"로 그립니다. 각 회색 값이 명암 단계 번호 역할을 하고,
-Godot의 ramp_tint 셰이더가 고른 색으로 5단계 팔레트를 만들어 바꿔 칠합니다.
-(tools 밖의 shaders/ramp_tint.gdshader, scripts/character/color_ramp.gd 참고)
-
-실행: python3 tools/generate_placeholder_art.py [미리보기.png]   (Pillow 필요)
+실행: python3 tools/generate_placeholder_art.py [미리보기.png] [걷기.gif]   (Pillow 필요)
 """
 import math
 import sys
@@ -23,10 +23,16 @@ from pathlib import Path
 
 from PIL import Image
 
-FRAME = 48
-BOB = [0, 0, 1, 1]
 ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / "art" / "parts"
+
+# 슬롯: (가로, 세로, pivot x, pivot y, 예전 48x48 좌표 → 슬롯 좌표 이동량)
+SLOTS = {
+    "head": (44, 44, 22, 28, (-2, 3)),
+    "torso": (24, 26, 12, 14, (-12, -24)),
+    "arm": (8, 12, 4, 1, (0, 0)),
+    "leg": (8, 12, 4, 0, (0, 0)),
+}
 
 # 명암 단계 0~4: 외곽선, 깊은 그림자, 그림자, 기본, 하이라이트
 O, D, S, B, L = range(5)
@@ -49,11 +55,15 @@ def ramp_from(base):
 
 # ---------------------------------------------------------------- 캔버스
 class Canvas:
-    def __init__(self):
+    """슬롯 하나의 그림. 좌표는 shift 만큼 옮겨서 찍습니다."""
+
+    def __init__(self, slot):
+        self.w, self.h, _, _, self.shift = SLOTS[slot]
         self.px = {}  # (x, y) -> (r, g, b)
 
     def put(self, x, y, color):
-        if 0 <= x < FRAME and 0 <= y < FRAME:
+        x, y = x + self.shift[0], y + self.shift[1]
+        if 0 <= x < self.w and 0 <= y < self.h:
             self.px[(x, y)] = color
 
     def fill(self, mask, ramp, shade="rim", outline=True, sphere=None):
@@ -76,7 +86,7 @@ class Canvas:
                     self.put(x0 + i, y0 + j, palette[ch])
 
     def image(self):
-        img = Image.new("RGBA", (FRAME, FRAME), (0, 0, 0, 0))
+        img = Image.new("RGBA", (self.w, self.h), (0, 0, 0, 0))
         for (x, y), c in self.px.items():
             img.putpixel((x, y), c + (255,))
         return img
@@ -113,7 +123,7 @@ def rect(x0, y0, x1, y1):
 
 
 def ellipse(cx, cy, rx, ry):
-    return {(x, y) for x in range(FRAME) for y in range(FRAME)
+    return {(x, y) for x in range(-20, 70) for y in range(-20, 70)
             if ((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 <= 1.0}
 
 
@@ -131,54 +141,56 @@ def shift(mask, dx=0, dy=0):
     return {(x + dx, y + dy) for (x, y) in mask}
 
 
-# ---------------------------------------------------------------- 시트 저장
-def sheet(name, draw_fn, preview=None):
-    img = Image.new("RGBA", (FRAME * len(BOB), FRAME), (0, 0, 0, 0))
-    for i, dy in enumerate(BOB):
-        c = Canvas()
-        draw_fn(c, dy)
-        img.paste(c.image(), (i * FRAME, 0))
-    layer = name.rsplit("_", 1)[0]
-    path = OUT / layer / f"{name}.png"
+# ---------------------------------------------------------------- 저장
+def part(layer, variant, slot, draw_fn):
+    """art/parts/<layer>/<layer>_<번호>_<slot>.png 로 저장합니다."""
+    c = Canvas(slot)
+    draw_fn(c)
+    path = OUT / layer / f"{layer}_{variant:02d}_{slot}.png"
     path.parent.mkdir(parents=True, exist_ok=True)
-    img.save(path)
+    c.image().save(path)
     print("wrote", path.relative_to(ROOT))
 
 
-SKIN = [c for c in GRAY]
-HAIR = [c for c in GRAY]
+SKIN = list(GRAY)
+HAIR = list(GRAY)
 
-# 머리(얼굴) 기준 위치: 중심 (24, 15), 가로 반지름 11, 세로 반지름 10
+# 머리(얼굴) 기준 위치 (예전 48x48 좌표): 중심 (24, 15.5)
 HEAD = (24, 15.5, 11.2, 10.5)
 
 
-# ================================================================ body
-def draw_body(c, dy, ears=False):
-    # 다리 (숨쉬기 때 움직이지 않음)
-    c.fill(rect(19, 37, 22, 44), SKIN)
-    c.fill(rect(25, 37, 28, 44), SKIN)
-    # 팔
-    c.fill(rrect(15, 27 + dy, 17, 35 + dy, 1), SKIN)
-    c.fill(rrect(30, 27 + dy, 32, 35 + dy, 1), SKIN)
-    # 몸통
-    c.fill(rrect(18, 25 + dy, 29, 37, 2), SKIN)
-    # 목 그림자
-    for x in range(21, 27):
-        c.put(x, 25 + dy, SKIN[D])
+# ================================================================ body (피부색으로 칠해짐)
+def body_head(c, ears=False):
     if ears:
         for side in (-1, 1):
             ear = set()
             for i in range(5):
                 for j in range(3 - i // 2):
-                    ear.add((24 + side * (10 + i) - (1 if side < 0 else 0), 15 + dy + j - i))
+                    ear.add((24 + side * (10 + i) - (1 if side < 0 else 0), 15 + j - i))
             c.fill(ear, SKIN)
-    # 머리 (구 형태 명암)
     cx, cy, rx, ry = HEAD
-    c.fill(ellipse(cx, cy + dy, rx, ry), SKIN, shade="sphere", sphere=(cx, cy + dy, rx, ry))
+    c.fill(ellipse(cx, cy, rx, ry), SKIN, shade="sphere", sphere=(cx, cy, rx, ry))
 
 
-sheet("body_01", lambda c, dy: draw_body(c, dy))
-sheet("body_02", lambda c, dy: draw_body(c, dy, ears=True))
+def body_torso(c):
+    c.fill(rrect(18, 25, 29, 37, 2), SKIN)
+    for x in range(21, 27):  # 목 아래 그림자
+        c.put(x, 25, SKIN[D])
+
+
+def body_arm(c):
+    c.fill(rrect(2, 1, 4, 9, 1), SKIN)
+
+
+def body_leg(c):
+    c.fill(rect(2, 0, 5, 9), SKIN)
+
+
+for n, ears in ((1, False), (2, True)):
+    part("body", n, "head", lambda c, e=ears: body_head(c, e))
+    part("body", n, "torso", body_torso)
+    part("body", n, "arm", body_arm)
+    part("body", n, "leg", body_leg)
 
 
 # ================================================================ face (색 고정)
@@ -230,9 +242,9 @@ MOUTH_SMALL = ["....", ".pp.", "...."]
 MOUTH_OPEN = [".pp.", "pqqp", ".pp."]
 MOUTH_FLAT = ["....", "pppp", "...."]
 
-sheet("face_01", lambda c, dy: draw_face(c, dy, EYES_ROUND, MOUTH_SMALL, (110, 150, 230), blush=True))
-sheet("face_02", lambda c, dy: draw_face(c, dy, EYES_SMILE, MOUTH_OPEN, (230, 120, 150), blush=True))
-sheet("face_03", lambda c, dy: draw_face(c, dy, EYES_SHARP, MOUTH_FLAT, (220, 70, 80)))
+part("face", 1, "head", lambda c: draw_face(c, 0, EYES_ROUND, MOUTH_SMALL, (110, 150, 230), blush=True))
+part("face", 2, "head", lambda c: draw_face(c, 0, EYES_SMILE, MOUTH_OPEN, (230, 120, 150), blush=True))
+part("face", 3, "head", lambda c: draw_face(c, 0, EYES_SHARP, MOUTH_FLAT, (220, 70, 80)))
 
 
 # ================================================================ hair_back (색칠용)
@@ -265,8 +277,8 @@ def hair_back_ponytail(c, dy):
     c.fill(rect(33, 9 + dy, 35, 11 + dy), ramp_from((90, 200, 210)), shade="flat")
 
 
-sheet("hair_back_01", hair_back_long)
-sheet("hair_back_02", hair_back_ponytail)
+part("hair_back", 1, "head", lambda c: hair_back_long(c, 0))
+part("hair_back", 2, "head", lambda c: hair_back_ponytail(c, 0))
 
 
 # ================================================================ hair_front (색칠용, 손으로 찍은 도트)
@@ -339,9 +351,9 @@ def hair_front(rows, mirror, y0=2):
     return draw
 
 
-sheet("hair_front_01", hair_front(BANGS, True))
-sheet("hair_front_02", hair_front(SIDE, False))
-sheet("hair_front_03", hair_front(SPIKY, True, y0=1))
+part("hair_front", 1, "head", lambda c: hair_front(BANGS, True)(c, 0))
+part("hair_front", 2, "head", lambda c: hair_front(SIDE, False)(c, 0))
+part("hair_front", 3, "head", lambda c: hair_front(SPIKY, True, y0=1)(c, 0))
 
 
 # ================================================================ outfit (색 고정)
@@ -350,69 +362,95 @@ def details(c, points, color):
         c.put(p[0], p[1], color)
 
 
-def outfit_hoodie(c, dy):
-    cloth = ramp_from((80, 130, 220))
-    dark = ramp_from((55, 60, 85))
-    c.fill(rect(19, 37, 22, 39), dark)
-    c.fill(rect(25, 37, 28, 39), dark)
-    c.fill(rrect(15, 27 + dy, 17, 33 + dy, 1), cloth)
-    c.fill(rrect(30, 27 + dy, 32, 33 + dy, 1), cloth)
-    c.fill(rrect(18, 25 + dy, 29, 37, 2), cloth)
-    # 후드 끈, 주머니, 소매 끝
-    details(c, [(22, y) for y in range(26 + dy, 30 + dy)], cloth[L])
-    details(c, [(25, y) for y in range(26 + dy, 30 + dy)], cloth[L])
-    c.fill(rect(21, 32 + dy, 26, 34 + dy), cloth, shade="flat", outline=False)
-    details(c, [(x, 31 + dy) for x in range(21, 27)], cloth[S])
-    details(c, [(15, 33 + dy), (16, 33 + dy), (31, 33 + dy), (32, 33 + dy)], cloth[S])
-    # 신발
-    shoe = ramp_from((240, 240, 240))
-    c.fill(rect(18, 43, 22, 44), shoe)
-    c.fill(rect(25, 43, 29, 44), shoe)
+SHOE_W = rect(1, 8, 6, 9)
 
 
-def outfit_jacket(c, dy):
-    red = ramp_from((210, 65, 75))
-    white = ramp_from((240, 238, 235))
-    dark = ramp_from((45, 45, 60))
-    c.fill(rect(19, 38, 22, 40), dark)
-    c.fill(rect(25, 38, 28, 40), dark)
-    c.fill(rrect(15, 27 + dy, 17, 34 + dy, 1), red)
-    c.fill(rrect(30, 27 + dy, 32, 34 + dy, 1), red)
-    c.fill(rrect(18, 25 + dy, 29, 38, 2), red)
-    c.fill(rect(22, 25 + dy, 25, 38), white, outline=False)
-    # 깃(라펠)과 지퍼
-    details(c, [(21, 26 + dy), (21, 27 + dy), (26, 26 + dy), (26, 27 + dy), (20, 25 + dy), (27, 25 + dy)], red[L])
-    details(c, [(21, y) for y in range(28 + dy, 39)], red[O])
-    details(c, [(26, y) for y in range(28 + dy, 39)], red[O])
-    shoe = ramp_from((60, 50, 70))
-    c.fill(rect(18, 43, 22, 44), shoe)
-    c.fill(rect(25, 43, 29, 44), shoe)
+def outfit(n, torso, arm, leg):
+    part("outfit", n, "torso", torso)
+    part("outfit", n, "arm", arm)
+    part("outfit", n, "leg", leg)
 
 
-def outfit_dress(c, dy):
-    purple = ramp_from((150, 95, 205))
-    lace = ramp_from((245, 235, 250))
-    c.fill(rrect(15, 27 + dy, 17, 29 + dy, 1), purple)
-    c.fill(rrect(30, 27 + dy, 32, 29 + dy, 1), purple)
+# 1: 후드티 + 반바지 + 흰 운동화
+BLUE = ramp_from((80, 130, 220))
+NAVY = ramp_from((55, 60, 85))
+SNEAKER = ramp_from((240, 240, 240))
+
+
+def hoodie_torso(c):
+    c.fill(rrect(18, 25, 29, 37, 2), BLUE)
+    details(c, [(22, y) for y in range(26, 30)], BLUE[L])  # 후드 끈
+    details(c, [(25, y) for y in range(26, 30)], BLUE[L])
+    c.fill(rect(21, 32, 26, 34), BLUE, shade="flat", outline=False)  # 주머니
+    details(c, [(x, 31) for x in range(21, 27)], BLUE[S])
+
+
+def hoodie_arm(c):
+    c.fill(rrect(2, 1, 4, 7, 1), BLUE)
+    details(c, [(x, 7) for x in range(2, 5)], BLUE[S])  # 소매 끝
+
+
+def hoodie_leg(c):
+    c.fill(rect(2, 0, 5, 2), NAVY)
+    c.fill(SHOE_W, SNEAKER)
+
+
+outfit(1, hoodie_torso, hoodie_arm, hoodie_leg)
+
+# 2: 빨간 재킷 + 검은 바지
+RED = ramp_from((210, 65, 75))
+WHITE = ramp_from((240, 238, 235))
+DARK = ramp_from((45, 45, 60))
+BOOT = ramp_from((60, 50, 70))
+
+
+def jacket_torso(c):
+    c.fill(rrect(18, 25, 29, 38, 2), RED)
+    c.fill(rect(22, 25, 25, 38), WHITE, outline=False)
+    details(c, [(21, 26), (21, 27), (26, 26), (26, 27), (20, 25), (27, 25)], RED[L])  # 깃
+    details(c, [(21, y) for y in range(28, 39)], RED[O])
+    details(c, [(26, y) for y in range(28, 39)], RED[O])
+
+
+def jacket_arm(c):
+    c.fill(rrect(2, 1, 4, 8, 1), RED)
+    details(c, [(x, 8) for x in range(2, 5)], RED[D])
+
+
+def jacket_leg(c):
+    c.fill(rect(2, 0, 5, 7), DARK)
+    c.fill(SHOE_W, BOOT)
+
+
+outfit(2, jacket_torso, jacket_arm, jacket_leg)
+
+# 3: 보라 원피스 + 구두
+PURPLE = ramp_from((150, 95, 205))
+LACE = ramp_from((245, 235, 250))
+PUMP = ramp_from((90, 60, 80))
+
+
+def dress_torso(c):
     skirt = set()
     for y in range(33, 42):
         spread = (y - 33) // 2
-        skirt |= rect(18 - spread, y + (dy if y < 35 else 0), 29 + spread, y + (dy if y < 35 else 0))
-    c.fill(skirt | rrect(18, 25 + dy, 29, 33 + dy, 2), purple)
-    # 치마 주름과 레이스
-    details(c, [(x, y) for x in (20, 24, 27) for y in range(36, 41)], purple[S])
-    c.fill(rect(15, 41, 32, 41), lace, shade="flat")
-    details(c, [(x, 42) for x in range(15, 33, 2)], lace[S])
-    # 리본 벨트
-    details(c, [(x, 32 + dy) for x in range(19, 29)], purple[D])
-    shoe = ramp_from((90, 60, 80))
-    c.fill(rect(18, 43, 22, 44), shoe)
-    c.fill(rect(25, 43, 29, 44), shoe)
+        skirt |= rect(18 - spread, y, 29 + spread, y)
+    c.fill(skirt | rrect(18, 25, 29, 33, 2), PURPLE)
+    details(c, [(x, y) for x in (20, 24, 27) for y in range(36, 41)], PURPLE[S])  # 주름
+    c.fill(rect(15, 41, 32, 41), LACE, shade="flat")
+    details(c, [(x, 42) for x in range(15, 33, 2)], LACE[S])
+    details(c, [(x, 32) for x in range(19, 29)], PURPLE[D])  # 허리 리본
 
 
-sheet("outfit_01", outfit_hoodie)
-sheet("outfit_02", outfit_jacket)
-sheet("outfit_03", outfit_dress)
+def dress_arm(c):
+    c.fill(rrect(1, 1, 5, 3, 1), PURPLE)  # 퍼프 소매
+
+
+def dress_leg(c):
+    c.fill(SHOE_W, PUMP)
+
+
+outfit(3, dress_torso, dress_arm, dress_leg)
 
 
 # ================================================================ accessory (색 고정)
@@ -453,21 +491,44 @@ def acc_headphones(c, dy):
     c.fill(rrect(36, 12 + dy, 39, 20 + dy, 1), pad)
 
 
-sheet("accessory_01", acc_ribbon)
-sheet("accessory_02", acc_glasses)
-sheet("accessory_03", acc_headphones)
+part("accessory", 1, "head", lambda c: acc_ribbon(c, 0))
+part("accessory", 2, "head", lambda c: acc_glasses(c, 0))
+part("accessory", 3, "head", lambda c: acc_headphones(c, 0))
 
 
 # ================================================================ 미리보기
-def tinted(path, base):
-    """색칠용 시트의 첫 프레임을 ramp_tint 셰이더처럼 바꿔 칠합니다."""
-    img = Image.open(path).convert("RGBA").crop((0, 0, FRAME, FRAME))
+# Godot 씬(paper_doll_character.tscn)과 같은 뼈 배치를 흉내 내서 조립합니다. (발끝 = 원점)
+BONES = {  # 이름: (부모, 부모 기준 위치)
+    "hip": (None, (0, -11)),
+    "torso": ("hip", (0, 0)),
+    "head": ("torso", (0, -13)),
+    "hair": ("head", (0, -18)),
+    "arm_l": ("torso", (-7, -12)),
+    "arm_r": ("torso", (7, -12)),
+    "leg_l": ("hip", (-3, 0)),
+    "leg_r": ("hip", (3, 0)),
+}
+# 그리는 순서 (Godot에서는 z_index): (레이어, 슬롯, 붙는 뼈, 그림 기준점 보정)
+DRAW = [
+    ("hair_back", "head", "hair", (0, 18)),
+    ("body", "leg", "leg_l", None), ("body", "leg", "leg_r", None),
+    ("outfit", "leg", "leg_l", None), ("outfit", "leg", "leg_r", None),
+    ("body", "torso", "torso", None), ("outfit", "torso", "torso", None),
+    ("body", "arm", "arm_l", None), ("body", "arm", "arm_r", None),
+    ("outfit", "arm", "arm_l", None), ("outfit", "arm", "arm_r", None),
+    ("body", "head", "head", None), ("face", "head", "head", None),
+    ("hair_front", "head", "head", None), ("accessory", "head", "head", None),
+]
+
+
+def tinted(img, base):
+    """회색 단계 그림을 ramp_tint 셰이더처럼 바꿔 칠합니다."""
     if base is None:
         return img
     ramp = ramp_from(base)
     out = img.copy()
-    for y in range(FRAME):
-        for x in range(FRAME):
+    for y in range(img.height):
+        for x in range(img.width):
             r, g, b, a = img.getpixel((x, y))
             if a and r == g == b:
                 v = r / 255
@@ -476,27 +537,82 @@ def tinted(path, base):
     return out
 
 
-def preview(dest):
-    combos = [
-        ({"hair_back": 1, "body": 1, "outfit": 1, "face": 1, "hair_front": 1, "accessory": 0}, (240, 140, 180), (255, 220, 200)),
-        ({"hair_back": 2, "body": 2, "outfit": 3, "face": 2, "hair_front": 2, "accessory": 1}, (150, 105, 70), (255, 215, 190)),
-        ({"hair_back": 0, "body": 1, "outfit": 2, "face": 3, "hair_front": 3, "accessory": 3}, (70, 70, 105), (225, 175, 140)),
-        ({"hair_back": 1, "body": 1, "outfit": 3, "face": 1, "hair_front": 2, "accessory": 2}, (250, 215, 120), (255, 225, 210)),
-    ]
-    order = ["hair_back", "body", "outfit", "face", "hair_front", "accessory"]
-    out = Image.new("RGBA", (FRAME * len(combos), FRAME), (43, 38, 61, 255))
-    for i, (parts, hair, skin) in enumerate(combos):
-        canvas = Image.new("RGBA", (FRAME, FRAME), (0, 0, 0, 0))
-        for layer in order:
-            n = parts[layer]
-            if n == 0:
-                continue
-            tint = hair if layer.startswith("hair") else skin if layer == "body" else None
-            canvas = Image.alpha_composite(canvas, tinted(OUT / layer / f"{layer}_{n:02d}.png", tint))
-        out.alpha_composite(canvas, (FRAME * i, 0))
-    out.resize((out.width * 5, out.height * 5), Image.NEAREST).save(dest)
+def pose_bones(rot):
+    world = {}
+    for name, (parent, (lx, ly)) in BONES.items():
+        if parent is None:
+            world[name] = (lx, ly, rot.get(name, 0.0))
+            continue
+        px, py, pr = world[parent]
+        ly += rot.get(name + "_dy", 0)
+        x = px + lx * math.cos(pr) - ly * math.sin(pr)
+        y = py + lx * math.sin(pr) + ly * math.cos(pr)
+        world[name] = (x, y, pr + rot.get(name, 0.0))
+    return world
+
+
+def render(parts, hair, skin, rot=None, size=(64, 72)):
+    rot = rot or {}
+    world = pose_bones(rot)
+    ox, oy = size[0] // 2, size[1] - 4
+    canvas = Image.new("RGBA", size, (0, 0, 0, 0))
+    for layer, slot, bone, fix in DRAW:
+        n = parts.get(layer, 0)
+        path = OUT / layer / f"{layer}_{n:02d}_{slot}.png"
+        if n == 0 or not path.exists():
+            continue
+        tint = hair if layer.startswith("hair") else skin if layer == "body" else None
+        img = tinted(Image.open(path).convert("RGBA"), tint)
+        if bone.endswith("_r"):
+            img = img.transpose(Image.FLIP_LEFT_RIGHT)
+        _, _, px, py, _ = SLOTS[slot]
+        if fix:
+            py -= fix[1]
+        bx, by, br = world[bone]
+        R = 48
+        pad = Image.new("RGBA", (R * 2, R * 2), (0, 0, 0, 0))
+        pad.paste(img, (R - px, R - py))
+        pad = pad.rotate(-math.degrees(br), resample=Image.NEAREST, center=(R, R))
+        canvas.paste(pad, (round(ox + bx) - R, round(oy + by) - R), pad)
+    return canvas
+
+
+COMBOS = [
+    ({"hair_back": 1, "body": 1, "outfit": 1, "face": 1, "hair_front": 1}, (240, 140, 180), (255, 220, 200)),
+    ({"hair_back": 2, "body": 2, "outfit": 3, "face": 2, "hair_front": 2, "accessory": 1}, (150, 105, 70), (255, 215, 190)),
+    ({"body": 1, "outfit": 2, "face": 3, "hair_front": 3, "accessory": 3}, (70, 70, 105), (225, 175, 140)),
+    ({"hair_back": 1, "body": 1, "outfit": 3, "face": 1, "hair_front": 2, "accessory": 2}, (250, 215, 120), (255, 225, 210)),
+]
+
+
+def walk_pose(t):
+    """정면 걷기: 다리는 번갈아 들어 올리고, 팔은 살짝 흔들고, 몸은 위아래로."""
+    s = math.sin(t * 2 * math.pi)
+    return {"leg_l_dy": -round(2 * max(0.0, s)), "leg_r_dy": -round(2 * max(0.0, -s)),
+            "arm_l": -0.15 * s, "arm_r": -0.15 * s,
+            # 머리카락은 몸보다 한 박자 늦게 따라옴 (2차 움직임). 픽셀아트라 회전 대신 1px 이동
+            "hair_dy": round(abs(math.sin(t * 2 * math.pi - 0.9))), "hip_y": -abs(s)}
+
+
+def preview(dest, gif=None):
+    out = Image.new("RGBA", (64 * len(COMBOS), 72), (43, 38, 61, 255))
+    for i, (parts, hair, skin) in enumerate(COMBOS):
+        out.alpha_composite(render(parts, hair, skin), (64 * i, 0))
+    out.resize((out.width * 4, out.height * 4), Image.NEAREST).save(dest)
     print("preview", dest)
+    if gif:
+        frames = []
+        for f in range(16):
+            pose = walk_pose(f / 16)
+            BONES["hip"] = (None, (0, -11 + round(pose["hip_y"])))
+            frame = Image.new("RGBA", (64 * 2, 72), (43, 38, 61, 255))
+            for i, (parts, hair, skin) in enumerate(COMBOS[:2]):
+                frame.alpha_composite(render(parts, hair, skin, pose), (64 * i, 0))
+            frames.append(frame.resize((frame.width * 4, frame.height * 4), Image.NEAREST).convert("P"))
+        BONES["hip"] = (None, (0, -11))
+        frames[0].save(gif, save_all=True, append_images=frames[1:], duration=60, loop=0)
+        print("gif", gif)
 
 
 if len(sys.argv) > 1:
-    preview(sys.argv[1])
+    preview(sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else None)
