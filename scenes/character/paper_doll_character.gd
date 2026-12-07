@@ -69,8 +69,11 @@ func _refresh() -> void:
 			sprite.texture = null
 			continue
 		sprite.texture = PartCatalog.get_texture(layer, appearance.get(layer))
-		# self_modulate: 이 노드에만 색을 곱합니다. (흰색/회색으로 그린 파츠가 원하는 색이 됩니다)
-		sprite.self_modulate = PartCatalog.tint_for(layer, appearance)
+		# 머리카락/피부 레이어에는 씬에서 ramp_tint 셰이더 머티리얼을 붙여 두었습니다.
+		# 회색 단계로 그린 그림을 고른 색의 5단계 팔레트로 바꿔 칠합니다.
+		var ramp_material := sprite.material as ShaderMaterial
+		if ramp_material:
+			ColorRamp.apply(ramp_material, PartCatalog.tint_for(layer, appearance))
 	_apply_frame()
 
 

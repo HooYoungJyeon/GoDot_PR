@@ -14,9 +14,9 @@ extends RefCounted
 ## 아래에서 위로 그려지는 순서입니다. 앞에 있을수록 뒤에 깔립니다.
 const LAYERS := ["hair_back", "body", "outfit", "face", "hair_front", "accessory"]
 
-## 머리색을 곱해서 칠할 레이어들
+## 머리색 팔레트로 칠할 레이어들
 const HAIR_LAYERS := ["hair_back", "hair_front"]
-## 피부색을 곱해서 칠할 레이어들
+## 피부색 팔레트로 칠할 레이어들
 const SKIN_LAYERS := ["body"]
 
 ## 한 시트에 들어 있는 애니메이션 프레임 수 (가로 방향)
@@ -69,7 +69,7 @@ static func get_texture(layer: String, index: int) -> Texture2D:
 	return options[wrapi(index, 0, options.size())]
 
 
-## 이 레이어에 곱할 색을 외형 데이터에서 골라 줍니다.
+## 이 레이어를 칠할 기본색을 외형 데이터에서 골라 줍니다. (팔레트는 ColorRamp가 만듭니다)
 static func tint_for(layer: String, appearance: CharacterAppearance) -> Color:
 	if layer in HAIR_LAYERS:
 		return appearance.hair_color

@@ -1,7 +1,17 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scenes/character/paper_doll_character.gd" id="1_script"]
 [ext_resource type="Resource" path="res://resources/characters/default_hero.tres" id="2_hero"]
+[ext_resource type="Shader" path="res://shaders/ramp_tint.gdshader" id="3_ramp"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_hair_back"]
+shader = ExtResource("3_ramp")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_body"]
+shader = ExtResource("3_ramp")
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_hair_front"]
+shader = ExtResource("3_ramp")
 
 [node name="PaperDollCharacter" type="Node2D"]
 script = ExtResource("1_script")
@@ -10,10 +20,12 @@ appearance = ExtResource("2_hero")
 [node name="Layers" type="Node2D" parent="."]
 
 [node name="hair_back" type="Sprite2D" parent="Layers"]
+material = SubResource("ShaderMaterial_hair_back")
 offset = Vector2(0, -24)
 hframes = 4
 
 [node name="body" type="Sprite2D" parent="Layers"]
+material = SubResource("ShaderMaterial_body")
 offset = Vector2(0, -24)
 hframes = 4
 
@@ -26,6 +38,7 @@ offset = Vector2(0, -24)
 hframes = 4
 
 [node name="hair_front" type="Sprite2D" parent="Layers"]
+material = SubResource("ShaderMaterial_hair_front")
 offset = Vector2(0, -24)
 hframes = 4
 
