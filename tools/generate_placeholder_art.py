@@ -18,13 +18,17 @@
 실행: python3 tools/generate_placeholder_art.py [미리보기.png] [걷기.gif]   (Pillow 필요)
 """
 import math
+import os
 import sys
 from pathlib import Path
 
 from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT / "art" / "parts"
+OUT = Path(os.environ.get("ART_OUT", ROOT / "art" / "parts"))
+# 화풍: rich(풍부한 색, 고밀도 픽셀, 기본) 또는 contrast(검정/흰색/강조색 고대비, 비교용)
+STYLE = os.environ.get("ART_STYLE", "rich")
+RICH = STYLE == "rich"
 
 # 슬롯: (가로, 세로, pivot x, pivot y, 예전 48x48 좌표 → 슬롯 좌표 이동량)
 SLOTS = {
@@ -41,16 +45,38 @@ GRAY = [(40, 40, 40), (95, 95, 95), (140, 140, 140), (195, 195, 195), (250, 250,
 
 
 def ramp_from(base):
-    """기본색 하나로 5단계 팔레트를 만듭니다. (color_ramp.gd 와 같은 계산)"""
+    """기본색 하나로 5단계 팔레트를 만듭니다. (color_ramp.gd 와 같은 계산)
+
+    고대비 스타일: 외곽선은 어떤 색이든 같은 거의-검정, 그림자는 단단하게 어둡게,
+    하이라이트는 흰색 쪽으로. 화면 전체가 "검정 + 흰색 + 강조색" 위주로 보이게 합니다.
+    """
     def lerp(a, b, t):
         return tuple(round(a[i] + (b[i] - a[i]) * t) for i in range(3))
+    if RICH:
+        return [
+            lerp(base, (31, 18, 41), 0.72),   # 외곽선: 재질색이 섞인 어두운 색 (selective outline)
+            lerp(base, (51, 26, 90), 0.48),   # 깊은 그림자: 차가운 보라 쪽
+            lerp(base, (89, 51, 130), 0.26),  # 그림자
+            base,
+            lerp(base, (255, 248, 220), 0.5), # 하이라이트: 따뜻한 쪽
+        ]
     return [
-        lerp(base, (31, 18, 41), 0.75),   # 외곽선: 짙은 보라 쪽으로
-        lerp(base, (51, 26, 77), 0.5),    # 깊은 그림자: 보라 쪽으로 (차가운 그림자)
-        lerp(base, (89, 51, 115), 0.3),   # 그림자
+        INK,                              # 외곽선: 모든 재질 공통 거의-검정
+        lerp(base, (28, 16, 30), 0.55),   # 깊은 그림자
+        lerp(base, (60, 30, 60), 0.32),   # 그림자
         base,                             # 기본
-        lerp(base, (255, 250, 230), 0.5), # 하이라이트: 따뜻한 흰색 쪽으로
+        lerp(base, (255, 255, 255), 0.45), # 하이라이트
     ]
+
+
+# 고대비 제한 팔레트의 기준색
+INK = (18, 12, 20)        # 외곽선, 검은 옷
+PAPER = (245, 242, 245)   # 흰색
+ACCENT = (232, 40, 60)    # 강조색 (빨강) — 캐릭터마다 하나만
+if RICH:  # 풍부한 색 버전: 같은 자리에 다른 색을 씁니다
+    INK = (38, 24, 48)
+    PAPER = (250, 240, 215)
+    ACCENT = (240, 185, 60)
 
 
 # ---------------------------------------------------------------- 캔버스
@@ -149,7 +175,7 @@ def part(layer, variant, slot, draw_fn):
     path = OUT / layer / f"{layer}_{variant:02d}_{slot}.png"
     path.parent.mkdir(parents=True, exist_ok=True)
     c.image().save(path)
-    print("wrote", path.relative_to(ROOT))
+    print("wrote", path)
 
 
 SKIN = list(GRAY)
@@ -168,9 +194,25 @@ def body_head(c, ears=False):
                 for j in range(3 - i // 2):
                     ear.add((24 + side * (10 + i) - (1 if side < 0 else 0), 15 + j - i))
             c.fill(ear, SKIN)
-    cx, cy, rx, ry = HEAD
-    c.fill(ellipse(cx, cy, rx, ry), SKIN, shade="sphere", sphere=(cx, cy, rx, ry))
+    mask = ellipse(*HEAD) if RICH else head_mask()
+    c.fill(mask, SKIN, shade="sphere", sphere=HEAD)
 
+
+def head_mask():
+    """위는 둥글고 아래는 뾰족한 턱 (모던 애니풍 얼굴형)."""
+    cx, cy, rx, ry = HEAD
+    mask = set()
+    for (x, y) in ellipse(cx, cy, rx, ry):
+        if y + 0.5 <= cy:
+            mask.add((x, y))
+    bottom = cy + ry + 1
+    for y in range(int(cy), int(bottom)):
+        t = (y + 0.5 - cy) / (bottom - cy)
+        half = rx * (1 - t ** 1.6) + 1.0 * t
+        for x in range(int(cx - half - 1), int(cx + half + 2)):
+            if abs(x + 0.5 - cx) <= half:
+                mask.add((x, y))
+    return mask
 
 def body_torso(c):
     c.fill(rrect(18, 25, 29, 37, 2), SKIN)
@@ -196,55 +238,73 @@ for n, ears in ((1, False), (2, True)):
 # ================================================================ face (색 고정)
 def eye_palette(iris):
     r = ramp_from(iris)
-    return {"k": (38, 24, 48), "d": r[D], "m": r[S], "i": r[B], "n": r[L],
-            "w": (255, 255, 255), "e": (236, 230, 240), "b": (255, 160, 170),
-            "p": (200, 90, 110), "q": (150, 60, 80), "t": (255, 255, 255)}
+    return {"k": INK, "d": r[D], "m": r[S], "i": r[B], "n": r[L],
+            "w": (255, 255, 255), "q": (120, 20, 35), "t": PAPER}
 
 
-EYES_ROUND = [  # 왼쪽 눈 (오른쪽은 좌우 반전), 6x6
-    ".kkkk.",
-    "kddddk",
-    ".dwwd.",
-    ".dwmi.",
-    ".imni.",
-    ".kiik.",
+# 모던 애니풍 눈: 굵은 윗속눈썹(바깥쪽 꼬리), 세로로 긴 홍채, 작은 하이라이트, 아랫속눈썹 없음
+EYES_SHARP = [  # 왼쪽 눈 (오른쪽은 좌우 반전), 6칸 폭
+    "...kkk",
+    "kkkkkk",
+    ".kdwdd",
+    "..ddmi",
+    "..imni",
+    "...nn.",
 ]
-EYES_SMILE = [
+EYES_SMUG = [  # 반쯤 감은 눈 (여유로운 표정)
     "......",
-    "......",
-    ".kkkk.",
-    "k....k",
-    "......",
+    "...kkk",
+    "kkkkkk",
+    ".kddmi",
+    "..imni",
     "......",
 ]
-EYES_SHARP = [
-    "kk....",
-    ".kkkkk",
-    ".dwwdk",
-    ".dwmi.",
-    ".imni.",
+EYES_COLD = [  # 눈썹 + 가늘고 차가운 눈
+    "kkk...",
+    "......",
+    "..kkkk",
+    "kkkkkk",
+    ".kdwmi",
     "..kkk.",
 ]
 
 
-def draw_face(c, dy, eyes, mouth, iris, blush=False):
+def draw_face(c, dy, eyes, mouth, iris):
     pal = eye_palette(iris)
-    y = 16 + dy
+    y = 15 + dy
     c.grid(eyes, 17, y, pal)
     c.grid([r[::-1] for r in eyes], 25, y, pal)
-    c.grid(mouth, 22, 21 + dy, pal)
-    if blush:
-        for x in (16, 18, 29, 31):
-            c.put(x, 22 + dy, pal["b"])
+    c.grid(mouth, 22, 22 + dy, pal)
 
 
-MOUTH_SMALL = ["....", ".pp.", "...."]
-MOUTH_OPEN = [".pp.", "pqqp", ".pp."]
-MOUTH_FLAT = ["....", "pppp", "...."]
+MOUTH_SMIRK = ["...q", "qqq."]
+MOUTH_FANG = [".qqq", ".qt."]
+MOUTH_FLAT = ["....", ".qq."]
 
-part("face", 1, "head", lambda c: draw_face(c, 0, EYES_ROUND, MOUTH_SMALL, (110, 150, 230), blush=True))
-part("face", 2, "head", lambda c: draw_face(c, 0, EYES_SMILE, MOUTH_OPEN, (230, 120, 150), blush=True))
-part("face", 3, "head", lambda c: draw_face(c, 0, EYES_SHARP, MOUTH_FLAT, (220, 70, 80)))
+EYES_BIG = [  # rich: 크고 둥근 눈, 홍채 4단계 + 하이라이트 2개
+    ".kkkk.",
+    "kddddk",
+    ".dwwd.",
+    ".dwmi.",
+    ".imnt.",
+    ".kiik.",
+]
+
+
+def draw_face_rich(c, eyes, mouth, iris):
+    draw_face(c, 0, eyes, mouth, iris)
+    for x in (16, 18, 29, 31):  # 볼 터치
+        c.put(x, 21, (255, 150, 160))
+
+
+if RICH:
+    part("face", 1, "head", lambda c: draw_face_rich(c, EYES_BIG, MOUTH_FANG, (80, 140, 235)))
+    part("face", 2, "head", lambda c: draw_face_rich(c, EYES_SMUG, MOUTH_SMIRK, (90, 180, 110)))
+    part("face", 3, "head", lambda c: draw_face_rich(c, EYES_COLD, MOUTH_FLAT, (200, 80, 160)))
+else:
+    part("face", 1, "head", lambda c: draw_face(c, 0, EYES_SHARP, MOUTH_FANG, ACCENT))
+    part("face", 2, "head", lambda c: draw_face(c, 0, EYES_SMUG, MOUTH_SMIRK, (235, 180, 60)))
+    part("face", 3, "head", lambda c: draw_face(c, 0, EYES_COLD, MOUTH_FLAT, (120, 190, 235)))
 
 
 # ================================================================ hair_back (색칠용)
@@ -288,21 +348,21 @@ HP = {"o": HAIR[O], "D": HAIR[D], "s": HAIR[S], "b": HAIR[B], "l": HAIR[L]}
 BANGS = [
     "........ooooo",
     "......oobbbbb",
-    ".....obbbbbbb",
-    "....obbllllbb",
-    "...obbllbblll",
-    "..obbbbbbbbbb",
-    "..obsbbbbsbbb",
-    ".obsbbbsbbsbb",
-    ".obsbbsbbbsbs",
-    ".obsbbsbbsobs",
-    ".osbsosbbo.os",
-    ".osbo.osbo..o",
-    ".osbo..oo....",
-    ".osso........",
-    ".osso........",
-    ".oDso........",
-    "..oo.........",
+    ".....obblllbb",
+    "....obllbbbbb",
+    "...obbbbbbbbb",
+    "..obbbbbbbsbb",
+    "..obbbbsbbsbb",
+    ".obbbbsbbbsbb",
+    ".obbbsobbsobb",
+    ".obbso.obo.ob",
+    ".obso..oo..ob",
+    "obso.......oo",
+    "obo..........",
+    "oso..........",
+    "oso..........",
+    "obo..........",
+    "o............",
 ]
 
 # 가르마 + 옆으로 넘긴 앞머리 (좌우 비대칭, 26칸) → x 11..36
@@ -371,116 +431,117 @@ def outfit(n, torso, arm, leg):
     part("outfit", n, "leg", leg)
 
 
-# 1: 후드티 + 반바지 + 흰 운동화
-BLUE = ramp_from((80, 130, 220))
-NAVY = ramp_from((55, 60, 85))
-SNEAKER = ramp_from((240, 240, 240))
+BLACK = ramp_from((60, 95, 200) if RICH else (44, 36, 48))   # rich: 로열 블루
+WHITE = ramp_from(PAPER)
+RED = ramp_from(ACCENT)                                        # rich: 금색
 
 
-def hoodie_torso(c):
-    c.fill(rrect(18, 25, 29, 37, 2), BLUE)
-    details(c, [(22, y) for y in range(26, 30)], BLUE[L])  # 후드 끈
-    details(c, [(25, y) for y in range(26, 30)], BLUE[L])
-    c.fill(rect(21, 32, 26, 34), BLUE, shade="flat", outline=False)  # 주머니
-    details(c, [(x, 31) for x in range(21, 27)], BLUE[S])
+# 1: 검은 정장 + 흰 셔츠 + 빨간 넥타이
+def suit_torso(c):
+    c.fill(rrect(18, 25, 29, 38, 1), BLACK)
+    v = {(x, y) for y in range(25, 31) for x in range(21 + (y - 25) // 2, 27 - (y - 25) // 2)}
+    c.fill(v, WHITE, shade="flat", outline=False)          # 셔츠 V
+    details(c, [(23, 26), (24, 26), (23, 27), (24, 27), (23, 28), (24, 28), (23, 29)], RED[B])  # 넥타이
+    details(c, [(24, 29), (23, 30)], RED[S])
+    details(c, [(20, 26), (21, 27), (27, 26), (26, 27)], BLACK[L])  # 깃 하이라이트
+    details(c, [(24, 33), (24, 35)], WHITE[S])                       # 단추
+    if RICH:  # 금색 테두리와 벨트로 디테일 밀도 올리기
+        details(c, [(x, 38) for x in range(18, 30)], RED[B])
+        details(c, [(x, 34) for x in range(18, 30)], (110, 70, 45))
+        details(c, [(23, 34), (24, 34)], RED[L])
+        details(c, [(19, y) for y in range(28, 38)], BLACK[L])
 
 
-def hoodie_arm(c):
-    c.fill(rrect(2, 1, 4, 7, 1), BLUE)
-    details(c, [(x, 7) for x in range(2, 5)], BLUE[S])  # 소매 끝
+def suit_arm(c):
+    c.fill(rrect(2, 1, 4, 8, 1), BLACK)
+    details(c, [(x, 8) for x in range(2, 5)], WHITE[B])  # 셔츠 소맷부리
 
 
-def hoodie_leg(c):
-    c.fill(rect(2, 0, 5, 2), NAVY)
-    c.fill(SHOE_W, SNEAKER)
+def suit_leg(c):
+    c.fill(rect(2, 0, 5, 7), BLACK)
+    c.fill(SHOE_W, BLACK)
+    details(c, [(2, 8), (3, 8)], BLACK[L])
 
 
-outfit(1, hoodie_torso, hoodie_arm, hoodie_leg)
-
-# 2: 빨간 재킷 + 검은 바지
-RED = ramp_from((210, 65, 75))
-WHITE = ramp_from((240, 238, 235))
-DARK = ramp_from((45, 45, 60))
-BOOT = ramp_from((60, 50, 70))
+outfit(1, suit_torso, suit_arm, suit_leg)
 
 
-def jacket_torso(c):
-    c.fill(rrect(18, 25, 29, 38, 2), RED)
-    c.fill(rect(22, 25, 25, 38), WHITE, outline=False)
-    details(c, [(21, 26), (21, 27), (26, 26), (26, 27), (20, 25), (27, 25)], RED[L])  # 깃
-    details(c, [(21, y) for y in range(28, 39)], RED[O])
-    details(c, [(26, y) for y in range(28, 39)], RED[O])
+# 2: 흰 셔츠 + 조끼 + 완장 (rich: 초록 조끼, contrast: 검은 조끼)
+VEST = ramp_from((70, 150, 100)) if RICH else BLACK
+BAND = ramp_from((220, 70, 80)) if RICH else RED
+
+def vest_torso(c):
+    c.fill(rrect(18, 25, 29, 37, 1), WHITE)
+    vest = rrect(18, 28, 29, 37, 1) - {(x, y) for y in range(28, 33) for x in range(22 + 0, 26)}
+    c.fill(vest, VEST, outline=False)
+    details(c, [(x, 37) for x in range(18, 30)], INK)
+    details(c, [(22, 25), (25, 25), (23, 26), (24, 26)], INK)  # 깃
 
 
-def jacket_arm(c):
-    c.fill(rrect(2, 1, 4, 8, 1), RED)
-    details(c, [(x, 8) for x in range(2, 5)], RED[D])
+def vest_arm(c):
+    c.fill(rrect(2, 1, 4, 8, 1), WHITE)
+    c.fill(rect(2, 3, 4, 4), BAND, shade="flat", outline=False)  # 완장
 
 
-def jacket_leg(c):
-    c.fill(rect(2, 0, 5, 7), DARK)
-    c.fill(SHOE_W, BOOT)
+def vest_leg(c):
+    c.fill(rect(2, 0, 5, 7), BLACK)
+    c.fill(SHOE_W, BAND)
 
 
-outfit(2, jacket_torso, jacket_arm, jacket_leg)
+outfit(2, vest_torso, vest_arm, vest_leg)
 
-# 3: 보라 원피스 + 구두
-PURPLE = ramp_from((150, 95, 205))
-LACE = ramp_from((245, 235, 250))
-PUMP = ramp_from((90, 60, 80))
 
+# 3: 원피스 + 흰 깃 + 리본 (rich: 장미색, contrast: 검정)
+DRESS = ramp_from((205, 85, 125)) if RICH else BLACK
 
 def dress_torso(c):
     skirt = set()
     for y in range(33, 42):
-        spread = (y - 33) // 2
+        spread = (y - 33) // 2 + (1 if y > 38 else 0)
         skirt |= rect(18 - spread, y, 29 + spread, y)
-    c.fill(skirt | rrect(18, 25, 29, 33, 2), PURPLE)
-    details(c, [(x, y) for x in (20, 24, 27) for y in range(36, 41)], PURPLE[S])  # 주름
-    c.fill(rect(15, 41, 32, 41), LACE, shade="flat")
-    details(c, [(x, 42) for x in range(15, 33, 2)], LACE[S])
-    details(c, [(x, 32) for x in range(19, 29)], PURPLE[D])  # 허리 리본
+    c.fill(skirt | rrect(18, 25, 29, 33, 1), DRESS)
+    c.fill({(21, 25), (22, 25), (22, 26), (25, 25), (26, 25), (25, 26)}, WHITE, shade="flat", outline=False)
+    details(c, [(23, 26), (24, 26), (22, 27), (25, 27)], RED[B])  # 리본
+    details(c, [(x, y) for x in (20, 24, 27) for y in range(36, 41)], DRESS[S])  # 주름
+    details(c, [(x, 33) for x in range(18, 30)], DRESS[L])
 
 
 def dress_arm(c):
-    c.fill(rrect(1, 1, 5, 3, 1), PURPLE)  # 퍼프 소매
+    c.fill(rrect(2, 1, 4, 8, 1), DRESS)
+    details(c, [(x, 8) for x in range(2, 5)], WHITE[B])
 
 
 def dress_leg(c):
-    c.fill(SHOE_W, PUMP)
+    c.fill(rect(2, 0, 5, 7), WHITE if RICH else BLACK)  # 스타킹
+    c.fill(SHOE_W, RED)
 
 
 outfit(3, dress_torso, dress_arm, dress_leg)
 
 
 # ================================================================ accessory (색 고정)
-def acc_ribbon(c, dy):
-    pink = ramp_from((255, 120, 165))
-    c.fill(ellipse(29.5, 4 + dy, 3, 2.5), pink)
-    c.fill(ellipse(36.5, 4 + dy, 3, 2.5), pink)
-    c.fill(rect(32, 3 + dy, 33, 5 + dy), pink, shade="flat")
-    c.put(32, 4 + dy, pink[S])
+def acc_horns(c, dy):
+    """작은 뿔 한 쌍 (강조색)."""
+    for side in (-1, 1):
+        horn = set()
+        for i in range(6):
+            w = 2 if i < 3 else 1
+            for k in range(w):
+                horn.add((24 + side * (7 + i // 2 + k) - (1 if side < 0 else 0), 4 + dy - i))
+        c.fill(horn, RED)
 
 
 def acc_glasses(c, dy):
-    frame = (45, 35, 55)
-    glass = (220, 235, 255)
-    for x0 in (16, 25):
-        for x in range(x0, x0 + 7):
-            c.put(x, 16 + dy, frame)
-            c.put(x, 22 + dy, frame)
-        for y in range(16 + dy, 23 + dy):
-            c.put(x0, y, frame)
-            c.put(x0 + 6, y, frame)
-        c.put(x0 + 1, 17 + dy, glass)
-        c.put(x0 + 2, 17 + dy, glass)
-    c.put(23, 18 + dy, frame)
-    c.put(24, 18 + dy, frame)
+    """검은 선글라스."""
+    lens = ramp_from((40, 30, 45))
+    c.fill(rrect(16, 16 + dy, 22, 19 + dy, 1) | rrect(25, 16 + dy, 31, 19 + dy, 1) | rect(23, 16 + dy, 24, 16 + dy), lens)
+    c.put(17, 17 + dy, (200, 200, 210))
+    c.put(26, 17 + dy, (200, 200, 210))
 
 
 def acc_headphones(c, dy):
-    band = ramp_from((70, 70, 85))
-    pad = ramp_from((80, 215, 195))
+    band = ramp_from((44, 36, 48))
+    pad = ramp_from(ACCENT)
     arc = set()
     for t in range(0, 181, 3):
         a = math.radians(180 + t)
@@ -491,7 +552,7 @@ def acc_headphones(c, dy):
     c.fill(rrect(36, 12 + dy, 39, 20 + dy, 1), pad)
 
 
-part("accessory", 1, "head", lambda c: acc_ribbon(c, 0))
+part("accessory", 1, "head", lambda c: acc_horns(c, 0))
 part("accessory", 2, "head", lambda c: acc_glasses(c, 0))
 part("accessory", 3, "head", lambda c: acc_headphones(c, 0))
 
@@ -578,10 +639,10 @@ def render(parts, hair, skin, rot=None, size=(64, 72)):
 
 
 COMBOS = [
-    ({"hair_back": 1, "body": 1, "outfit": 1, "face": 1, "hair_front": 1}, (240, 140, 180), (255, 220, 200)),
-    ({"hair_back": 2, "body": 2, "outfit": 3, "face": 2, "hair_front": 2, "accessory": 1}, (150, 105, 70), (255, 215, 190)),
-    ({"body": 1, "outfit": 2, "face": 3, "hair_front": 3, "accessory": 3}, (70, 70, 105), (225, 175, 140)),
-    ({"hair_back": 1, "body": 1, "outfit": 3, "face": 1, "hair_front": 2, "accessory": 2}, (250, 215, 120), (255, 225, 210)),
+    ({"hair_back": 1, "body": 1, "outfit": 3, "face": 1, "hair_front": 1, "accessory": 1}, (240, 236, 240), (255, 232, 222)),
+    ({"body": 1, "outfit": 1, "face": 2, "hair_front": 3, "accessory": 2}, (50, 42, 54), (250, 222, 205)),
+    ({"hair_back": 2, "body": 2, "outfit": 2, "face": 3, "hair_front": 2}, (200, 40, 55), (255, 236, 228)),
+    ({"hair_back": 1, "body": 1, "outfit": 1, "face": 1, "hair_front": 2, "accessory": 3}, (250, 215, 160), (240, 205, 185)),
 ]
 
 
@@ -595,7 +656,7 @@ def walk_pose(t):
 
 
 def preview(dest, gif=None):
-    out = Image.new("RGBA", (64 * len(COMBOS), 72), (43, 38, 61, 255))
+    out = Image.new("RGBA", (64 * len(COMBOS), 72), ((43, 38, 61, 255) if RICH else (16, 10, 14, 255)))
     for i, (parts, hair, skin) in enumerate(COMBOS):
         out.alpha_composite(render(parts, hair, skin), (64 * i, 0))
     out.resize((out.width * 4, out.height * 4), Image.NEAREST).save(dest)
@@ -605,7 +666,7 @@ def preview(dest, gif=None):
         for f in range(16):
             pose = walk_pose(f / 16)
             BONES["hip"] = (None, (0, -11 + round(pose["hip_y"])))
-            frame = Image.new("RGBA", (64 * 2, 72), (43, 38, 61, 255))
+            frame = Image.new("RGBA", (64 * 2, 72), ((43, 38, 61, 255) if RICH else (16, 10, 14, 255)))
             for i, (parts, hair, skin) in enumerate(COMBOS[:2]):
                 frame.alpha_composite(render(parts, hair, skin, pose), (64 * i, 0))
             frames.append(frame.resize((frame.width * 4, frame.height * 4), Image.NEAREST).convert("P"))
