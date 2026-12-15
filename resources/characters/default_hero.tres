@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="CharacterAppearance" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/character/character_appearance.gd" id="1_appearance"]
+
+[resource]
+script = ExtResource("1_appearance")
+display_name = "주인공"
+hair_back = 1
+body = 0
+outfit = 0
+face = 0
+hair_front = 0
+accessory = 0
+hair_color = Color(0.94, 0.55, 0.7, 1)
+skin_color = Color(1, 0.86, 0.78, 1)
