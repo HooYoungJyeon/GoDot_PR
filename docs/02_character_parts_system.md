@@ -5,8 +5,10 @@
 부위 그림을 **뼈(Skeleton2D)에 붙여 움직이는** 컷아웃 방식이고, 무기는 `WeaponBone` 하나만 바꾸면 모든 캐릭터·모든 애니메이션에 그대로 적용돼요.
 
 > **표시 규칙**: ✅ 지금 코드에 있음 · 🔜 이 문서의 설계(다음 구현)
-> **P0 완료**: 리그는 이제 **3/4 측면 고해상도**(`character_rig.tscn`)이고, 그림은 `tools/generate_placeholder_art.py`가
-> 규격(512px·부위 캔버스·기준점)에 맞춰 만든 **임시 견본**이에요. 아티스트 그림은 아직 없습니다.
+> **P0 완료 + 일러스트 파츠 적용(PR #3)**: 리그는 **3/4 측면 고해상도**(`character_rig.tscn`)이고,
+> 그림은 이제 도형 견본이 아니라 **일러스트 시트에서 잘라 낸 파츠**입니다
+> (`art/source/character_sheet_sd.png` → `tools/build_illustration_parts.py` → `art/parts/`, `art/weapons/`).
+> 파츠가 풀컬러라 `ramp_tint` 셰이더는 기본 **꺼져** 있습니다(`use_ramp = false`).
 > 남은 것은 **무기 장착 시스템**(§7)과 **펫↔무기 변신 베이스**(§8)이고, P1부터 이어서 얹어요.
 
 ![걷기 미리보기](images/walk_preview.gif)
@@ -145,23 +147,28 @@ CharacterRig (씬 루트, Node2D)      ← character_rig.tscn (P0에서 paper_do
 
 | 부위 (슬롯) | 캔버스 | 기준점 (x, y) | 기준점 의미 |
 |---|---|---|---|
-| `head` | 340 × 340 | (170, 300) | 목 |
-| `torso` | 280 × 320 | (140, 160) | 골반 |
-| `arm_front` / `arm_back` | 120 × 240 | (60, 28) | 어깨 |
-| `hand_front` / `hand_back` | 96 × 96 | (48, 48) | 손목 |
-| `leg_front` / `leg_back` | 140 × 280 | (70, 26) | 고관절 |
-| `cloak` | 360 × 400 | (180, 30) | 목·어깨 |
-| `hair_back` | 320 × 380 | (160, 40) | 정수리 |
+| `head` | 186 × 240 | (115, 204) | 목 |
+| `torso` | 281 × 348 | (142, 226) | 골반 |
+| `arm_front` | 139 × 260 | (69, 61) | 어깨 |
+| `arm_back` | 153 × 247 | (103, 52) | 어깨 |
+| `hand_front` | 86 × 90 | (37, 34) | 손목 |
+| `hand_back` | 93 × 119 | (44, 32) | 손목 |
+| `leg_front` | 133 × 257 | (76, 56) | 고관절 |
+| `leg_back` | 169 × 253 | (108, 54) | 고관절 |
+| `cloak` | 310 × 217 | (126, 49) | 목·어깨 |
+| `hair_front` | 181 × 149 | (114, 200) | 목 (Head 뼈 기준) |
+| `hair_back` | 176 × 169 | (85, 41) | 정수리 |
+| `weapon` (sword_01) | 572 × 263 | (113, 109) | 그립 |
 
 파일 이름: `art/parts/<레이어>/<레이어>_<번호>_<부위>.png` (예: `outfit_02_arm_front.png`, `hand_01_hand_front.png`)
 
 **슬롯이 앞/뒤로 나뉘었으니 `part_catalog.gd`도 바뀌어요.** 지금 코드의 `slot.trim_suffix("_l").trim_suffix("_r")` 규칙은 없어지고, 슬롯 이름이 곧 파일 이름의 부위가 돼요.
 
 ```gdscript
-# 🔜 part_catalog.gd 의 SLOTS (3/4 리그)
+# ✅ part_catalog.gd 의 SLOTS (3/4 리그)
 const SLOTS := {
 	"hair_back": ["head"],
-	"body": ["head", "torso", "arm_front", "arm_back", "hand_front", "hand_back", "leg_front", "leg_back"],
+	"body": ["head"],   # 지금 세트는 머리(얼굴 포함)만. 맨살 팔·다리 파츠를 넣으면 슬롯을 늘립니다
 	"outfit": ["torso", "arm_front", "arm_back", "leg_front", "leg_back"],
 	"cloak": ["torso"],
 	"face": ["head"],
@@ -185,8 +192,11 @@ const SLOTS := {
   | 하이라이트 | 250 |
 
   `ramp_tint` 셰이더가 이 회색을 고른 머리색/피부색의 5단계 팔레트로 바꿔 칠해요. 그림자는 보라 쪽, 하이라이트는 따뜻한 흰색 쪽으로 색조를 옮겨요(hue shift).
+  셰이더의 `use_ramp` 유니폼을 **켜야** 동작해요 (기본값은 꺼짐).
 - 얼굴, 옷, 장신구, 손, 무기는 원래 색 그대로 그려요.
-- **손 파츠도 같은 회색 규칙**을 써요. 그래야 피부색을 바꿔도 손 색이 같이 따라와요.
+- **지금 파츠(일러스트 시트에서 잘라 낸 한 세트)는 전부 풀컬러**라 `use_ramp = false` 로 둡니다.
+  머리 그림에 얼굴이 함께 들어 있어 `face` 레이어는 비어 있어요(표정은 §9의 방식으로 나중에 추가).
+- **손 파츠도 같은 회색 규칙**을 써요. 그래야 피부색을 바꿔도 손 색이 같이 따라와요. (지금 손은 장갑이라 풀컬러)
 
 ## 7. 무기 치환 및 장착/장착해제 시스템
 
@@ -778,7 +788,7 @@ func _has_pet_form(target: WeaponData) -> bool:
 
 ## 13. 알려진 제약
 
-- 지금 그림은 `tools/generate_placeholder_art.py`가 규격(부위 캔버스·기준점)에 맞춰 자동으로 그린 **임시 견본**이에요. 실루엣과 표정은 아티스트 그림으로 바꿔야 하고, 이 스크립트는 "규격과 흐름을 맞추는" 역할만 해요.
+- 지금 그림은 `art/source/character_sheet_sd.png` 에서 `tools/build_illustration_parts.py` 가 잘라 낸 **일러스트 파츠**예요. 실루엣·표정의 완성도는 아티스트가 PSD 로 다시 그려 올려야 하고, 스크립트는 "규격과 흐름을 맞추는" 역할을 해요. `tools/generate_placeholder_art.py`(도형 견본)는 더 이상 기본 세트가 아니에요.
 - `HairSide`(옆머리) 뼈는 P0에서 `SpringBone2D`로 넣었지만 아직 그림·슬롯이 없어요 (`PartCatalog.SLOTS`에 `hair_side` 가 없습니다). 생동감(P5)에서 슬롯을 추가해요.
 - `hand` 레이어(손 포즈 grip/rest)는 슬롯·파일만 있고, 기본값이 "없음"이라 지금은 `body` 레이어의 손 그림이 보여요. P1의 무기 장착에서 값이 바뀝니다.
 - `WeaponBone`·`WeaponBoneBack`·`HolsterBone`·`PetFollowAnchor`는 P0에서 **자리(뼈)만** 만들어 두었어요. 동작(장착·거치·펫 추적)은 P1~P7이에요.

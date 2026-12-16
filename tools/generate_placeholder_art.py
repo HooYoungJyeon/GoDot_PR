@@ -1,5 +1,9 @@
 """임시(placeholder) SD 파츠 생성기 v4 — 3/4 측면 · 고해상도 컷아웃 리그용.
 
+※ 지금 기본 파츠는 이 스크립트가 아니라 **일러스트 시트에서 잘라 낸 세트**입니다.
+   (art/source/character_sheet_sd.png → tools/build_illustration_parts.py → art/parts/)
+   이 스크립트를 실행하면 art/parts/ 가 **도형 견본으로 덮어써지니** 규격 확인용으로만 쓰세요.
+
 진짜 그림이 준비되기 전까지 캐릭터 조합 시스템을 테스트하려고 만드는 견본입니다.
 캐릭터를 부위(슬롯)별 그림으로 나눠 그리고, Godot의 Skeleton2D 뼈에 붙여 움직입니다.
 docs/03_art_direction.md §2~§5 의 캔버스 크기·기준점과 docs/02_character_parts_system.md §3~§5 의

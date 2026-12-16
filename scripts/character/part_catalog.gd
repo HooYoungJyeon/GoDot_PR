@@ -10,7 +10,7 @@ extends RefCounted
 ## 같은 그림을 좌우 반전해 쓰지 않습니다. 슬롯 이름이 곧 파일 이름의 부위입니다.
 ##
 ## 그림 파일 이름 규칙:  res://art/parts/<레이어>/<변형 이름>_<부위>.png
-##   예) art/parts/outfit/outfit_02_arm_front.png
+##   예) art/parts/outfit/outfit_01_arm_front.png
 ##
 ## 새 파츠를 추가하는 방법:
 ##   1. docs/03_art_direction.md §2~§5 규격대로 PNG를 넣습니다.
@@ -24,7 +24,10 @@ const LAYERS := ["hair_back", "body", "outfit", "cloak", "face", "hair_front", "
 ## 레이어별로 그림이 붙는 부위. 노드 이름은 "<레이어>_<부위>" 입니다. (예: outfit_arm_front)
 const SLOTS := {
 	"hair_back": ["head"],
-	"body": ["head", "torso", "arm_front", "arm_back", "hand_front", "hand_back", "leg_front", "leg_back"],
+	# 지금 일러스트 세트의 body 레이어에는 머리(얼굴 포함)만 있습니다.
+	# 맨살 몸통·팔·다리 파츠를 넣을 때 아래처럼 슬롯을 늘리면 됩니다.
+	#   ["head", "torso", "arm_front", "arm_back", "hand_front", "hand_back", "leg_front", "leg_back"]
+	"body": ["head"],
 	"outfit": ["torso", "arm_front", "arm_back", "leg_front", "leg_back"],
 	"cloak": ["torso"],
 	"face": ["head"],
@@ -34,15 +37,18 @@ const SLOTS := {
 }
 
 ## 레이어별 선택지 (0번부터. "" 는 "없음")
+## 지금 파츠는 `art/source/character_sheet_sd.png` 에서 잘라 낸 **일러스트 파츠 한 세트**입니다.
+## (도형 임시 파츠는 PR #3에서 걷어냈습니다. tools/build_illustration_parts.py 참고)
+## 머리(얼굴 포함)는 body 레이어에, 장갑은 hand 레이어에 있어요.
 const VARIANTS := {
-	"hair_back": ["", "hair_back_01", "hair_back_02"],
-	"body": ["body_01", "body_02"],
-	"outfit": ["outfit_01", "outfit_02", "outfit_03"],
+	"hair_back": ["", "hair_back_01"],
+	"body": ["body_01"],
+	"outfit": ["outfit_01"],
 	"cloak": ["", "cloak_01"],
-	"face": ["face_01", "face_02", "face_03"],
-	"hair_front": ["hair_front_01", "hair_front_02", "hair_front_03"],
-	"accessory": ["", "accessory_01", "accessory_02", "accessory_03"],
-	"hand": ["", "hand_01"],
+	"face": [""],                 # 얼굴이 머리 그림에 함께 그려져 있어 별도 레이어는 비어 있습니다
+	"hair_front": ["hair_front_01"],
+	"accessory": [""],            # 일러스트 파츠에는 아직 장신구가 없습니다
+	"hand": ["", "hand_01"],      # 장갑 (무기를 쥔 손/편 손은 P1에서)
 }
 
 ## (레이어, 부위) → z_index. 3/4 시점에서는 앞/뒤 순서가 곧 깊이입니다. (docs/02 §4)
@@ -68,6 +74,8 @@ const Z_HOLSTER_BACK := 4
 const Z_HOLSTER_HIP := 6
 
 ## 머리색 팔레트로 칠할 레이어들
+## 지금 파츠는 **풀컬러 일러스트**라 ramp_tint 셰이더를 끄고(use_ramp = false) 그림 색을 그대로 씁니다.
+## 회색 5단계로 그린 파츠를 넣을 때만 셰이더의 use_ramp 를 켜면 아래 팔레트가 적용됩니다.
 const HAIR_LAYERS := ["hair_back", "hair_front"]
 ## 피부색 팔레트로 칠할 레이어들 (손 파츠도 같은 회색 규칙을 씁니다 — docs/02 §6)
 const SKIN_LAYERS := ["body", "hand"]
