@@ -5,8 +5,9 @@
 부위 그림을 **뼈(Skeleton2D)에 붙여 움직이는** 컷아웃 방식이고, 무기는 `WeaponBone` 하나만 바꾸면 모든 캐릭터·모든 애니메이션에 그대로 적용돼요.
 
 > **표시 규칙**: ✅ 지금 코드에 있음 · 🔜 이 문서의 설계(다음 구현)
-> 지금 저장소의 리그는 아직 **정면·2등신**이고, 그림은 `tools/generate_placeholder_art.py`가 만든 임시 도트예요.
-> 이 문서는 그 리그를 **3/4 측면 고해상도 리그**로 바꾸고 **무기 장착 시스템**(§7)과 **펫↔무기 변신 베이스**(§8)를 얹는 설계예요.
+> **P0 완료**: 리그는 이제 **3/4 측면 고해상도**(`character_rig.tscn`)이고, 그림은 `tools/generate_placeholder_art.py`가
+> 규격(512px·부위 캔버스·기준점)에 맞춰 만든 **임시 견본**이에요. 아티스트 그림은 아직 없습니다.
+> 남은 것은 **무기 장착 시스템**(§7)과 **펫↔무기 변신 베이스**(§8)이고, P1부터 이어서 얹어요.
 
 ![걷기 미리보기](images/walk_preview.gif)
 
@@ -26,7 +27,7 @@
 ## 2. 전체 흐름
 
 ```
-[CharacterAppearance (.tres)] --changed--> [PaperDollCharacter 씬]
+[CharacterAppearance (.tres)] --changed--> [CharacterRig 씬]
   머리=1, 옷=0, 머리색=분홍                    부위별 Sprite2D에 그림과 색을 입힘
   장착무기=sword_01, 장착=true                            ↑
          ↑                                    PartCatalog: (레이어, 번호, 부위) → 그림 파일
@@ -48,7 +49,7 @@
 |---|---|---|
 | `scripts/character/character_appearance.gd` | 외형 데이터 (Resource). 파츠 번호·색·장착 무기 | ✅ |
 | `scripts/character/part_catalog.gd` | 레이어 목록, 레이어별 부위(슬롯), 변형 목록 | ✅ |
-| `scenes/character/paper_doll_character.tscn` / `.gd` | 뼈대와 부위별 Sprite2D, 대기/걷기 애니메이션, 피격 번쩍임 | ✅ |
+| `scenes/character/character_rig.tscn` / `.gd` | 3/4 측면 뼈대와 부위별 Sprite2D, `PetFollowAnchor` 표지 5종, 대기/걷기 애니메이션, 피격 번쩍임 | ✅ |
 | `scripts/character/spring_bone_2d.gd` | 머리카락, 옷자락, 무기용 2차 움직임 뼈 | ✅ |
 | `scripts/character/color_ramp.gd`, `shaders/ramp_tint.gdshader` | 기본색 하나로 5단계 팔레트를 만들어 회색 파츠를 칠함 | ✅ |
 | `scenes/customizer/customizer.tscn` / `.gd` | 조합 화면 (파츠, 색, 무기, 애니메이션 확인, 저장/불러오기) | ✅ |
@@ -86,23 +87,23 @@ Skeleton2D
 펫이 있는 캐릭터는 씬 뿌리가 두 리그를 거느려요. **펫은 `Skeleton2D`의 자식이 아니에요** — 자기 뼈대를 가진 독립 씬이라 밖에 둡니다(§8.2).
 
 ```
-CharacterRig (씬 루트, Node2D)      ← 지금의 paper_doll_character.tscn을 일반화한 이름 (P0에서 이름 변경)
+CharacterRig (씬 루트, Node2D)      ← character_rig.tscn (P0에서 paper_doll_character 에서 이름 변경)
 ├ Skeleton2D                       ← 위 트리 (Hip·Torso·WeaponBone·PetFollowAnchor)
 ├ WeaponRig                        ← 장착/해제/교체 상태 (§7.4)
 ├ WeaponPetRig                     ← 펫 한 마리. 자체 Skeleton2D를 가진 독립 씬 (§8.2)
 └ AnimationPlayer                  ← 애니메이션은 리그별로 따로 (캐릭터 ↔ 펫)
 ```
 
-✅ 지금과 🔜 앞으로의 차이:
+정면 리그에서 3/4 리그로 바뀐 것 (P0):
 
-| | 지금 (정면) | 3/4 측면 (설계) |
+| | 정면 (이전) | 3/4 측면 (지금) |
 |---|---|---|
-| 팔 | `ArmL` / `ArmR`, 오른팔은 `flip_h` | `ArmFront` / `ArmBack` + `HandFront` / `HandBack` |
-| 다리 | `LegL` / `LegR` | `LegFront` / `LegBack` |
-| 무기 | 없음 | `WeaponBone` (앞손 아래), `WeaponBoneBack` (보조), `HolsterBone` (거치) |
-| 망토 | 없음 | `Cloak` (SpringBone2D) |
-| 펫(동행체) | 없음 | `PetFollowAnchor` 표지 5종 + `WeaponPetRig` 독립 리그 (§8) |
-| 반전 | `flip_h`로 오른쪽 생성 | **반전 금지** — 앞/뒤를 각각 그려요 |
+| 팔 | `ArmL` / `ArmR`, 오른팔은 `flip_h` | ✅ `ArmFront` / `ArmBack` + `HandFront` / `HandBack` |
+| 다리 | `LegL` / `LegR` | ✅ `LegFront` / `LegBack` |
+| 무기 | 없음 | ✅ 뼈만: `WeaponBone` (앞손 아래), `WeaponBoneBack` (보조), `HolsterBone` (거치) — 동작은 P1~P4 |
+| 망토 | 없음 | ✅ `Cloak` (SpringBone2D) |
+| 펫(동행체) | 없음 | ✅ 표지만: `PetFollowAnchor` 5종 — 리그는 P6 (§8) |
+| 반전 | `flip_h`로 오른쪽 생성 | ✅ **반전 금지** — 앞/뒤를 각각 그려요 |
 
 - 그림은 뼈의 **자식**이라, 뼈가 움직이면 따라 움직여요.
 - `WeaponBone`은 `HandFront`의 자식이에요. 손목을 돌리면 무기도 같이 돌아요. 무기 자체의 각도 보정은 `grip_offset`과 `WeaponBone` 회전으로 해요.
@@ -250,13 +251,13 @@ enum IdleMode { HIDDEN, HOLSTER_BACK, HOLSTER_HIP, FLOATING, PET_FOLLOW }
 
 ### 7.4 `WeaponRig` (노드)
 
-`PaperDollCharacter` 아래에 붙는 노드예요. 무기 그림은 `WeaponBone`의 자식 Sprite2D로 두고, `HolsterBone` 쪽에 거치용 Sprite2D를 하나 더 둬요.
+`CharacterRig` 아래에 붙는 노드예요. 무기 그림은 `WeaponBone`의 자식 Sprite2D로 두고, `HolsterBone` 쪽에 거치용 Sprite2D를 하나 더 둬요.
 
 ```gdscript
 class_name WeaponRig
 extends Node2D
-## 무기 장착/해제/교체를 담당합니다. PaperDollCharacter 아래 WeaponRig 노드로 붙입니다.
-## 손 파츠 교체와 애니메이션 재생은 PaperDollCharacter에게 요청합니다.
+## 무기 장착/해제/교체를 담당합니다. CharacterRig 아래 WeaponRig 노드로 붙입니다.
+## 손 파츠 교체와 애니메이션 재생은 CharacterRig에게 요청합니다.
 ## 공식 문서: Resource https://docs.godotengine.org/en/stable/tutorials/scripting/resources.html
 
 signal weapon_equipped(weapon: WeaponData)
@@ -297,10 +298,10 @@ func swap(target: WeaponData) -> bool:
 	return true
 ```
 
-`PaperDollCharacter`에 붙는 연결은 세 줄이에요.
+`CharacterRig`에 붙는 연결은 세 줄이에요.
 
 ```gdscript
-# 🔜 paper_doll_character.gd
+# character_rig.gd (P1에서 추가)
 @onready var weapon_rig: WeaponRig = $WeaponRig
 
 func _ready() -> void:
@@ -469,7 +470,7 @@ CharacterRig (Node2D)
 ```
 
 - `WeaponPetRig`는 **`Skeleton2D`의 자식이 아니에요.** 루트의 자식으로 두고, `PetFollowAnchor`·`WeaponBone`의 전역 위치를 읽어 스스로 따라가요. 그래야 팔을 휘두를 때 펫이 같이 휘둘리지 않고, 펫의 `SpringBone2D`도 자기 기준으로 흔들려요.
-- `CharacterRig`는 지금의 `paper_doll_character.tscn/.gd`를 일반화한 이름이에요. P0에서 파일 이름을 `character_rig.tscn/.gd`로 바꾸고(`.uid`는 유지돼 참조가 안 깨져요) `PetFollowAnchor` 표지를 추가해요.
+- `CharacterRig`는 P0에서 `paper_doll_character.tscn/.gd`를 `character_rig.tscn/.gd`로 바꾼 이름이에요(`.uid`는 그대로 유지돼 참조가 안 깨져요). `PetFollowAnchor` 표지도 P0에서 함께 넣었어요.
 - 두 리그의 애니메이션은 섞이지 않아요. 전환 타이밍만 `WeaponRig`가 두 리그에 같은 시각으로 명령해서 맞춰요 (§8.4).
 - 그리는 순서는 `z_index`로만 정해요 (§4).
 
@@ -752,7 +753,7 @@ func _has_pet_form(target: WeaponData) -> bool:
 
 ## 11. 새 애니메이션 추가하기
 
-1. `paper_doll_character.tscn`을 열고 아래 패널에서 **Animation** 탭 → Animation ▸ New.
+1. `character_rig.tscn`을 열고 아래 패널에서 **Animation** 탭 → Animation ▸ New.
 2. 뼈(`Hip`, `Torso`, `ArmFront` ...)를 선택하고 Inspector에서 position/rotation 옆 열쇠 아이콘으로 키를 찍어요.
 3. 키 사이 곡선(Easing)을 바꾸면 움직임이 부드러워져요. 걷기의 팔 흔들기가 그 예예요.
 4. 스크립트에서 `character.play("이름")`으로 재생해요.
@@ -763,7 +764,7 @@ func _has_pet_form(target: WeaponData) -> bool:
 
 | 단계 | 내용 |
 |---|---|
-| **P0 리그 교체** | 뼈대를 3/4로 (`ArmFront/Back`, `HandFront/Back`, `LegFront/Back`, `Cloak`, `HolsterBone`), `PetFollowAnchor` 표지 5종, z 표 적용, `PartCatalog.SLOTS` 갱신, `flip_h` 제거, 텍스처 필터 Linear·픽셀 스냅 끔, `paper_doll_character` → `character_rig` 이름 변경 |
+| **P0 리그 교체** ✅ | 뼈대를 3/4로 (`ArmFront/Back`, `HandFront/Back`, `LegFront/Back`, `Cloak`, `HolsterBone`), `PetFollowAnchor` 표지 5종, z 표 적용, `PartCatalog.SLOTS` 갱신, `flip_h` 제거, 텍스처 필터 Linear·픽셀 스냅 끔, `paper_doll_character` → `character_rig` 이름 변경, 임시 3/4 파츠·`idle`/`walk` 재작성 |
 | **P1 무기 데이터** | `WeaponData` + `resources/weapons/*.tres` + 조합 화면 "무기" 줄 + 저장/불러오기 |
 | **P2 장착/해제** | `WeaponRig` 상태 전환, 손 파츠 교체, `WeaponBone` 표시, `idle_armed`/`idle_unarmed`, 연출 없이 즉시 전환부터 |
 | **P3 연출** | `equip`/`unequip` 애니메이션 세트, 잔상, 교체(swap) 연출, 타입별 자세(검·총·건틀릿) |
@@ -777,9 +778,10 @@ func _has_pet_form(target: WeaponData) -> bool:
 
 ## 13. 알려진 제약
 
-- 지금 임시 그림은 **정면 2등신**이라 3/4 리그에 그대로 못 써요. P0 이후 조합 화면은 새 규격 견본이 들어올 때까지 빈 슬롯이 보여요.
-- 리그를 바꾸면 `paper_doll_character.tscn`의 기존 `idle`/`walk` 애니메이션 키가 무효가 돼요. 뼈 이름이 바뀌기 때문이에요. P0에서 애니메이션을 다시 찍어야 해요.
-- `README.md`, `project.godot`(`config/description`), `docs/01`에 남은 "도트" 표현은 P0에서 함께 정리해야 해요.
+- 지금 그림은 `tools/generate_placeholder_art.py`가 규격(부위 캔버스·기준점)에 맞춰 자동으로 그린 **임시 견본**이에요. 실루엣과 표정은 아티스트 그림으로 바꿔야 하고, 이 스크립트는 "규격과 흐름을 맞추는" 역할만 해요.
+- `HairSide`(옆머리) 뼈는 P0에서 `SpringBone2D`로 넣었지만 아직 그림·슬롯이 없어요 (`PartCatalog.SLOTS`에 `hair_side` 가 없습니다). 생동감(P5)에서 슬롯을 추가해요.
+- `hand` 레이어(손 포즈 grip/rest)는 슬롯·파일만 있고, 기본값이 "없음"이라 지금은 `body` 레이어의 손 그림이 보여요. P1의 무기 장착에서 값이 바뀝니다.
+- `WeaponBone`·`WeaponBoneBack`·`HolsterBone`·`PetFollowAnchor`는 P0에서 **자리(뼈)만** 만들어 두었어요. 동작(장착·거치·펫 추적)은 P1~P7이에요.
 - 펫 그림도 아직 없어요. §8은 구조와 규격만 정한 것이라, `pet_rig_scene`이 비면 전부 순수 무기로 동작해요 — 펫 기능을 나중에 넣어도 저장/불러오기는 깨지지 않아요.
 
 공식 문서: [Cutout animation](https://docs.godotengine.org/en/stable/tutorials/animation/cutout_animation.html), [2D skeletons](https://docs.godotengine.org/en/stable/tutorials/animation/2d_skeletons.html), [Introduction to the animation features](https://docs.godotengine.org/en/stable/tutorials/animation/introduction.html), [Resources](https://docs.godotengine.org/en/stable/tutorials/scripting/resources.html)

@@ -1,8 +1,8 @@
 # GoDot_PR
 
-SD 도트 캐릭터로 만드는 스토리형 RPG 프로젝트입니다. Godot 4 (GDScript)로 개발합니다.
+SD 캐릭터(3/4 측면 고해상도 컷아웃)로 만드는 스토리형 RPG 프로젝트입니다. Godot 4 (GDScript)로 개발합니다.
 
-지금 들어 있는 것: **캐릭터 베이스 + 파츠 조합 시스템**. 부위별 그림을 뼈대(Skeleton2D)에 붙여 움직이는 컷아웃 방식이에요. 그림은 아직 자동 생성한 임시 도트예요.
+지금 들어 있는 것: **캐릭터 베이스 + 파츠 조합 시스템**. 부위별 그림을 뼈대(Skeleton2D)에 붙여 움직이는 컷아웃 방식이에요. 그림은 아직 `tools/generate_placeholder_art.py`가 만든 **임시 3/4 측면 견본**이에요.
 
 ![임시 파츠 조합 예시](docs/images/placeholder_preview.png)
 
