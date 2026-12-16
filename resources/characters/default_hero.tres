@@ -11,5 +11,6 @@ outfit = 0
 face = 0
 hair_front = 0
 accessory = 0
+hand = 1
 hair_color = Color(0.94, 0.55, 0.7, 1)
 skin_color = Color(1, 0.86, 0.78, 1)

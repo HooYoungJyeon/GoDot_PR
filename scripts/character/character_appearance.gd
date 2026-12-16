@@ -31,6 +31,10 @@ extends Resource
 	set(value):
 		outfit = value
 		emit_changed()
+@export_range(0, 99) var cloak: int = 0:
+	set(value):
+		cloak = value
+		emit_changed()
 @export_range(0, 99) var face: int = 0:
 	set(value):
 		face = value
@@ -42,6 +46,11 @@ extends Resource
 @export_range(0, 99) var accessory: int = 0:
 	set(value):
 		accessory = value
+		emit_changed()
+## 손 포즈 (0 = 없음 → body 레이어의 손 그림, 1 = hand_01). P1의 무기 장착에서 grip/rest로 바꿉니다.
+@export_range(0, 99) var hand: int = 0:
+	set(value):
+		hand = value
 		emit_changed()
 
 @export_group("Colors")

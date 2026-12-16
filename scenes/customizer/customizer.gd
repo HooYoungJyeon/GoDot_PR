@@ -10,9 +10,11 @@ const LAYER_LABELS := {
 	"hair_back": "뒷머리",
 	"body": "몸",
 	"outfit": "옷",
+	"cloak": "망토",
 	"face": "얼굴",
 	"hair_front": "앞머리",
 	"accessory": "장신구",
+	"hand": "손 포즈",
 }
 
 ## 랜덤 버튼이 고를 머리색 후보
@@ -32,7 +34,7 @@ var _value_labels: Dictionary = {}
 
 # %이름 은 씬에서 "Access as Unique Name"을 켠 노드를 경로와 상관없이 찾아옵니다.
 # @onready 는 _ready() 직전에 값을 채웁니다. (Spring의 @Autowired와 비슷하지만, 컨테이너가 아니라 씬 트리에서 찾습니다)
-@onready var _character: PaperDollCharacter = %Character
+@onready var _character: CharacterRig = %Character
 @onready var _part_rows: VBoxContainer = %PartRows
 @onready var _name_edit: LineEdit = %NameEdit
 @onready var _hair_color: ColorPickerButton = %HairColor

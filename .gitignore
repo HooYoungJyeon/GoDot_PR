@@ -9,3 +9,8 @@
 
 # macOS
 .DS_Store
+
+# Godot 4가 자동 생성하는 파일 (에디터가 다시 만듭니다)
+*.import
+*.uid
+__pycache__/

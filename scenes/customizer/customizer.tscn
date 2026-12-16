@@ -1,7 +1,7 @@
 [gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scenes/customizer/customizer.gd" id="1_script"]
-[ext_resource type="PackedScene" path="res://scenes/character/paper_doll_character.tscn" id="2_character"]
+[ext_resource type="PackedScene" path="res://scenes/character/character_rig.tscn" id="2_character"]
 
 [node name="Customizer" type="Control"]
 layout_mode = 3
@@ -23,8 +23,7 @@ color = Color(0.17, 0.15, 0.24, 1)
 
 [node name="Character" parent="." instance=ExtResource("2_character")]
 unique_name_in_owner = true
-position = Vector2(400, 560)
-scale = Vector2(8, 8)
+position = Vector2(380, 662)
 
 [node name="Panel" type="PanelContainer" parent="."]
 layout_mode = 1

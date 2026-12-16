@@ -35,7 +35,7 @@ Spring에 익숙하다면 Godot에서 가장 크게 다른 점은 이거예요.
 이 프로젝트의 캐릭터 씬은 이렇게 생겼어요.
 
 ```
-PaperDollCharacter (Node2D)    ← paper_doll_character.gd 가 붙어 있음
+CharacterRig (Node2D)          ← character_rig.gd 가 붙어 있음
 ├ Skeleton2D
 │ └ Hip (Bone2D)
 │   ├ Torso (Bone2D)
@@ -57,7 +57,7 @@ Spring에서 여러 빈을 조합해 하나의 기능을 만드는 것처럼, �
 GDScript는 문법이 Python에 가깝고, 들여쓰기(탭)로 블록을 나눠요. 세미콜론과 중괄호가 없어요.
 
 ```gdscript
-class_name PaperDollCharacter   # 이 이름으로 어디서든 타입으로 쓸 수 있음
+class_name CharacterRig   # 이 이름으로 어디서든 타입으로 쓸 수 있음
 extends Node2D                  # Node2D 노드의 기능을 상속
 
 @export var fps: float = 6.0    # Inspector에 "Fps" 칸이 생김
@@ -131,7 +131,7 @@ GameState.save_player_appearance(appearance)
 ## 6. 노드 찾기: `$`, `%`, `@onready`
 
 ```gdscript
-@onready var _character: PaperDollCharacter = %Character
+@onready var _character: CharacterRig = %Character
 ```
 
 - `$AnimationPlayer`, `$Skeleton2D/Hip`: 경로로 자식 노드 찾기
@@ -159,7 +159,7 @@ GameState.save_player_appearance(appearance)
 캐릭터를 부위별 그림으로 나누고, 그림을 **뼈(Bone2D)의 자식**으로 붙여요. 뼈는 트리 구조라서 골반(Hip)을 움직이면 몸통, 머리, 팔이 다 따라와요.
 Java로 치면 Composite 패턴의 트리에서 부모 좌표가 바뀌면 자식 좌표가 자동으로 같이 바뀌는 것과 같아요.
 
-이 프로젝트에서는 `paper_doll_character.tscn`이 뼈대를 갖고 있고, 머리나 옷 그림은 뼈에 붙은 Sprite2D의 `texture`만 바꿔 끼워요.
+이 프로젝트에서는 `character_rig.tscn`이 뼈대를 갖고 있고, 머리나 옷 그림은 뼈에 붙은 Sprite2D의 `texture`만 바꿔 끼워요.
 그래서 **애니메이션은 뼈에만 만들고, 모든 파츠 조합이 같은 애니메이션을 공유**해요. 인터페이스(뼈) 하나에 구현(그림)을 바꿔 끼우는 것과 비슷한 발상이에요.
 
 - 공식 문서: [2D skeletons](https://docs.godotengine.org/en/stable/tutorials/animation/2d_skeletons.html), [Cutout animation](https://docs.godotengine.org/en/stable/tutorials/animation/cutout_animation.html)

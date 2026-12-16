@@ -1,14 +1,21 @@
 #!/usr/bin/env bash
 # Aseprite 원본(.aseprite)에서 파츠 PNG를 한 번에 내보냅니다.
 #
-# 원본 규칙 (부위마다 파일 하나, 캔버스 크기는 docs/03_art_direction.md 의 표와 같게)
-#   art/source/head.aseprite   44x44  — 머리에 붙는 모든 것 (피부 머리, 얼굴, 앞머리, 뒷머리, 장신구)
-#   art/source/torso.aseprite  24x26  — 몸통 (피부, 옷)
-#   art/source/arm.aseprite     8x12  — 왼팔 (오른팔은 게임에서 좌우 반전)
-#   art/source/leg.aseprite     8x12  — 왼다리 (오른다리도 반전)
+# 원본 규칙 (부위마다 파일 하나, 캔버스 크기는 docs/03_art_direction.md §3 의 표와 같게)
+#   art/source/head.aseprite       340x340  — 머리에 붙는 모든 것 (피부 머리, 얼굴, 앞머리, 장신구)
+#   art/source/torso.aseprite      280x320  — 몸통 (피부, 옷)
+#   art/source/cloak.aseprite      360x400  — 망토
+#   art/source/hair_back.aseprite  320x380  — 뒷머리
+#   art/source/arm_front.aseprite  120x240  — 앞팔 (뒤팔은 arm_back 으로 따로 그림 — 3/4라 반전 금지)
+#   art/source/arm_back.aseprite   120x240
+#   art/source/hand_front.aseprite  96x96   — 앞손 (손 포즈)
+#   art/source/hand_back.aseprite   96x96
+#   art/source/leg_front.aseprite  140x280  — 앞다리
+#   art/source/leg_back.aseprite   140x280
 #
 #   - 파츠 하나 = 레이어 하나. 레이어 이름 = 파일 이름: <레이어>_<번호>_<부위>
 #       예) head.aseprite 안의 레이어 "hair_front_02_head" → art/parts/hair_front/hair_front_02_head.png
+#       예) torso.aseprite 안의 레이어 "outfit_02_arm_front" → art/parts/outfit/outfit_02_arm_front.png
 #   - 이름이 "_"로 시작하는 레이어는 내보내지 않음
 #       _ref   : 베이스 몸을 깔아두고 맞춰 그리는 참고용
 #       _pivot : 뼈에 붙는 점(기준점)을 1px로 표시해 두는 용도
