@@ -147,7 +147,7 @@ CharacterRig (씬 루트, Node2D)      ← character_rig.tscn (P0에서 paper_do
 
 | 부위 (슬롯) | 캔버스 | 기준점 (x, y) | 기준점 의미 |
 |---|---|---|---|
-| `head` | 186 × 240 | (115, 204) | 목 |
+| `head` | 186 × 208 | (115, 204) | 목 |
 | `torso` | 281 × 348 | (142, 226) | 골반 |
 | `arm_front` | 139 × 260 | (69, 61) | 어깨 |
 | `arm_back` | 153 × 247 | (103, 52) | 어깨 |
@@ -159,6 +159,10 @@ CharacterRig (씬 루트, Node2D)      ← character_rig.tscn (P0에서 paper_do
 | `hair_front` | 181 × 149 | (114, 200) | 목 (Head 뼈 기준) |
 | `hair_back` | 176 × 169 | (85, 41) | 정수리 |
 | `weapon` (sword_01) | 572 × 263 | (113, 109) | 그립 |
+
+조립할 때 뼈만 옮기는 미세 보정(`RETOUCH`, `tools/build_illustration_parts.py`)이 하나 있어요.
+`Head` 는 코트 깃 안쪽으로 28px, `ArmFront`/`ArmBack` 은 어깨 구멍 쪽으로 14px(아래로 6px),
+`Cloak` 은 왼쪽 18px·위 8px 입니다. (목이 떠 보이고 어깨가 벌어져 보이던 것 보정)
 
 파일 이름: `art/parts/<레이어>/<레이어>_<번호>_<부위>.png` (예: `outfit_02_arm_front.png`, `hand_01_hand_front.png`)
 

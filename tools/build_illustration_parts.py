@@ -19,6 +19,8 @@
   - 시트 좌표(px)로 기준점(anchor)을 적어 두고, 그 점을 그 부위의 뼈(관절) 자리에 놓습니다.
   - 캔버스 규격(SPEC)의 pivot 이 곧 기준점입니다.  Sprite2D offset = -pivot.
   - 배율은 시트 → 림(512px 캐릭터) 한 값(SCALE)만 씁니다. 부위마다 다른 배율을 쓰면 이음매가 어긋납니다.
+  - 조립에서 뼈만 조금 옮기는 보정(RETOUCH)이 있습니다(목·어깨·망토). 캔버스 규격은 그대로 두고
+    뼈 위치만 바꾸므로, 미리보기와 캐릭터 씬(character_rig.tscn)이 같은 값을 씁니다.
 
 실행
   python3 tools/build_illustration_parts.py                # 파츠 + 미리보기
@@ -32,7 +34,7 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "art" / "source"
@@ -105,6 +107,16 @@ WORLD = {
     "leg_back": (735, 553),     # 고관절 (뒷다리)
     "cloak": (828, 352),
     "sword": (858, 556),        # 앞손 그립
+}
+
+# 조립 후 뼈 미세 보정 (림 px) — 시트 좌표(WORLD)는 그대로 두고 뼈만 옮깁니다.
+# 스프라이트 피벗은 뼈 기준이라, 부위는 뼈에 붙은 채 통째로 이동합니다.
+# (= 씬에서 Bone2D 의 position 을 옮긴 것과 같은 결과. 미리보기와 씬이 같은 값을 씁니다.)
+RETOUCH = {
+    "head": (0.0, 28.0),        # 목이 길게 떠 보임 → 턱선·목을 코트 깃 안으로 내림
+    "arm_front": (-14.0, 6.0),  # 어깨 구멍 안쪽으로 당겨 코트 어깨선과 맞물림
+    "arm_back": (14.0, 6.0),
+    "cloak": (-18.0, -8.0),     # 양쪽 어깨를 감싸도록 왼쪽·위로
 }
 
 # 뼈대: (부모, 부위) — 값은 WORLD 의 기준점 차이로 계산합니다.
@@ -263,49 +275,6 @@ def cutout(rgb, t0=6.0, t1=20.0, min_area=80):
     return out
 
 
-def _extrude_neck(piece, center_x, half_width, bottom_y, top_y=250):
-    """머리 파츠의 스카프 단면 아래로 목을 채워 넣습니다 (코트 깃 안쪽 틈 메우기)."""
-    rgba = piece["rgba"]
-    ox, oy = piece["origin"]
-    h, w = rgba.shape[:2]
-    x_lo = max(0, center_x - half_width - ox)
-    x_hi = min(w, center_x + half_width - ox)
-    if x_hi <= x_lo:
-        return
-    new_h = max(h, bottom_y - oy)
-    if new_h <= h:
-        return
-    pad = np.zeros((new_h - h, w, 4), np.uint8)
-    rgba = np.vstack([rgba, pad])
-
-    # 스카프 색 표본 (아래쪽 어두운 옷깃 부분의 중앙값)
-    y_a = max(0, top_y - oy)
-    y_b = min(h, bottom_y - oy - 20)
-    band = rgba[y_a:y_b, x_lo:x_hi]
-    opaque = band[band[..., 3] > 200]
-    base = np.median(opaque[:, :3], axis=0) if len(opaque) else np.array([18, 18, 22], np.float32)
-
-    neck = Image.new("RGBA", (w, new_h), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(neck)
-    y_top = y_a
-    y_bottom = bottom_y - oy
-    draw.rounded_rectangle([x_lo, y_top, x_hi - 1, y_bottom],
-                           radius=max(4, (x_hi - x_lo) // 3),
-                           fill=(int(base[0]), int(base[1]), int(base[2]), 255))
-    neck_arr = np.array(neck)
-    # 아래로 갈수록 살짝 어둡게 (깃 안쪽 그림자)
-    grad = np.linspace(1.0, 0.55, max(1, y_bottom - y_top))[:, None]
-    neck_arr[y_top:y_bottom, :, :3] = np.clip(
-        neck_arr[y_top:y_bottom, :, :3] * grad[..., None], 0, 255).astype(np.uint8)
-    under = Image.fromarray(neck_arr, "RGBA")
-    head = Image.fromarray(rgba.copy(), "RGBA")
-    out = Image.new("RGBA", (w, new_h), (0, 0, 0, 0))
-    out.alpha_composite(under)
-    out.alpha_composite(head)
-    piece["rgba"] = np.array(out)
-    piece["sheet_size"] = (w, new_h)
-
-
 def _drop_fragments(rgba, ratio=0.02):
     """이웃 부위에서 떨어져 나온 작은 파편을 지웁니다 (가장 큰 덩어리 대비 ratio 미만)."""
     solid = (rgba[..., 3] > 40).astype(np.uint8)
@@ -392,8 +361,10 @@ def build():
         "sheet_size": (coat_img.shape[1] * to_sheet, coat_img.shape[0] * to_sheet),
     }
 
-    # 머리: 목(스카프)이 코트 깃 안으로 들어가도록 아래로 늘려 줍니다.
-    _extrude_neck(pieces["head"], center_x=772, half_width=17, bottom_y=306)
+    # 머리: 시트에 그려진 스카프·목 단면을 그대로 둡니다.
+    # 예전에는 목을 사각으로 아래까지 채웠는데(_extrude_neck), 그 채운 부분이 깃 위로
+    # 검은 막대처럼 보였습니다. 지금은 조립에서 Head 뼈를 깃 안으로 내려(RETOUCH) 턱선이
+    # 깃에 닿게 해서, 목 단면이 코트 깃의 어두운 안쪽에 묻힙니다.
 
     for name, k in PART_SCALE.items():
         if name not in pieces or k == 1.0:
@@ -450,7 +421,8 @@ def build():
             base = WORLD[part]
             pref = WORLD[parent] if parent in WORLD else PELVIS
             pos = ((base[0] - pref[0]) * SCALE, (base[1] - pref[1]) * SCALE)
-        bones[bone] = pos
+        rx, ry = RETOUCH.get(bone, (0.0, 0.0))
+        bones[bone] = (pos[0] + rx, pos[1] + ry)
     bones["torso"] = (0.0, 0.0)
 
     # ---- 캔버스 규격 --------------------------------------------------------
